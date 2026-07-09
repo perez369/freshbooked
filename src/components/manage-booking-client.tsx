@@ -1,0 +1,224 @@
+"use client";
+
+import { useActionState, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  deleteAppointmentByToken,
+  updateAppointmentByToken,
+  type AppointmentFormState,
+} from "@/app/actions/appointments";
+import { btn, card, cardTitle, input, labelUpper, pageMain, pageSubtitle, pageTitle } from "@/lib/ui-classes";
+
+type Stylist = { id: string; name: string };
+type Service = {
+  id: string;
+  name: string;
+  durationMinutes: number;
+  priceCents: number;
+};
+
+function formatPrice(cents: number) {
+  return (cents / 100).toLocaleString(undefined, {
+    style: "currency",
+    currency: "USD",
+  });
+}
+
+function timeInputValue(iso: string) {
+  const d = new Date(iso);
+  const h = String(d.getHours()).padStart(2, "0");
+  const m = String(d.getMinutes()).padStart(2, "0");
+  return `${h}:${m}`;
+}
+
+function ymdFromIso(iso: string) {
+  const d = new Date(iso);
+  const y = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${mo}-${day}`;
+}
+
+export function ManageBookingClient(props: {
+  manageToken: string;
+  shopSlug: string;
+  shopName: string;
+  clientName: string;
+  phone: string | null;
+  notes: string | null;
+  startAtIso: string;
+  stylistId: string;
+  serviceId: string;
+  stylists: Stylist[];
+  services: Service[];
+}) {
+  const router = useRouter();
+  const {
+    manageToken,
+    shopName,
+    clientName,
+    phone,
+    notes,
+    startAtIso,
+    stylistId,
+    serviceId,
+    stylists,
+    services,
+  } = props;
+
+  const [updateState, updateAction, updatePending] = useActionState(
+    updateAppointmentByToken,
+    {} as AppointmentFormState,
+  );
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [, startTransition] = useTransition();
+
+  async function onDelete() {
+    startTransition(async () => {
+      await deleteAppointmentByToken(manageToken);
+      router.push("/?cancelled=1");
+    });
+  }
+
+  return (
+    <main className={pageMain}>
+      <div>
+        <h1 className={pageTitle}>Your appointment</h1>
+        <p className={pageSubtitle}>{shopName}</p>
+      </div>
+
+      <section className={card}>
+        <h2 className={cardTitle}>Details</h2>
+        <form
+          action={updateAction}
+          className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
+        >
+          <input type="hidden" name="manageToken" value={manageToken} />
+          <label className="min-w-[12rem] flex-1">
+            <span className={labelUpper}>Name</span>
+            <input
+              name="clientName"
+              required
+              defaultValue={clientName}
+              className={input}
+            />
+          </label>
+          <label className="min-w-[10rem] flex-1">
+            <span className={labelUpper}>Phone</span>
+            <input
+              name="phone"
+              type="tel"
+              defaultValue={phone ?? ""}
+              className={input}
+            />
+          </label>
+          <label className="w-40">
+            <span className={labelUpper}>Date</span>
+            <input
+              name="date"
+              type="date"
+              required
+              defaultValue={ymdFromIso(startAtIso)}
+              className={input}
+            />
+          </label>
+          <label className="w-32">
+            <span className={labelUpper}>Time</span>
+            <input
+              name="time"
+              type="time"
+              required
+              defaultValue={timeInputValue(startAtIso)}
+              className={input}
+            />
+          </label>
+          <label className="min-w-[10rem] flex-1">
+            <span className={labelUpper}>Stylist</span>
+            <select
+              name="stylistId"
+              required
+              defaultValue={stylistId}
+              className={input}
+            >
+              {stylists.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-[12rem] flex-1">
+            <span className={labelUpper}>Service</span>
+            <select
+              name="serviceId"
+              required
+              defaultValue={serviceId}
+              className={input}
+            >
+              {services.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} — {s.durationMinutes} min · {formatPrice(s.priceCents)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-full flex-1 sm:min-w-[16rem]">
+            <span className={labelUpper}>Notes</span>
+            <textarea
+              name="notes"
+              rows={2}
+              defaultValue={notes ?? ""}
+              className={input}
+            />
+          </label>
+          {updateState.error ? (
+            <p className="w-full text-sm text-red-600 dark:text-red-400">{updateState.error}</p>
+          ) : null}
+          {updateState.ok ? (
+            <p className="w-full text-sm text-green-700 dark:text-green-400">Saved.</p>
+          ) : null}
+          <button type="submit" disabled={updatePending} className={btn}>
+            {updatePending ? "Saving…" : "Save changes"}
+          </button>
+        </form>
+      </section>
+
+      <div className="border-t border-zinc-200 pt-4 dark:border-zinc-800">
+        <button
+          type="button"
+          onClick={() => setDeleteOpen(true)}
+          className="text-sm font-medium text-red-600 hover:underline dark:text-red-400"
+        >
+          Cancel appointment
+        </button>
+      </div>
+
+      <p className="text-center text-sm text-zinc-500 dark:text-zinc-400">
+        <Link href="/" className="font-medium text-zinc-800 hover:underline dark:text-zinc-200">
+          Back to {shopName}
+        </Link>
+      </p>
+
+      {deleteOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+            <p className="text-sm text-zinc-900 dark:text-zinc-50">Cancel this appointment?</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setDeleteOpen(false)} className={btn}>
+                Keep
+              </button>
+              <button
+                type="button"
+                onClick={onDelete}
+                className="rounded-lg border border-red-300 bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
+              >
+                Cancel appointment
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </main>
+  );
+}

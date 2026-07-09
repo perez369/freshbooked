@@ -1,0 +1,156 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { requireOwnerSession } from "@/lib/owner-auth";
+import { resolveRequestContext } from "@/lib/request-context";
+import { addContentBlockToLayout } from "@/lib/storefront-layout-db";
+
+export type StorefrontFormState = {
+  error?: string;
+  ok?: boolean;
+};
+
+async function getAuthedShopId(): Promise<string | null> {
+  const ctx = await resolveRequestContext();
+  if (ctx.kind !== "tenant") return null;
+  try {
+    await requireOwnerSession(ctx.shop.id);
+    return ctx.shop.id;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateStorefrontSettings(
+  _prev: StorefrontFormState,
+  formData: FormData,
+): Promise<StorefrontFormState> {
+  const shopId = await getAuthedShopId();
+  if (!shopId) return { error: "Sign in required." };
+
+  const heroHeadline = String(formData.get("heroHeadline") ?? "").trim() || null;
+  const heroSubtext = String(formData.get("heroSubtext") ?? "").trim() || null;
+  const tagline = String(formData.get("tagline") ?? "").trim() || null;
+  const accentColor = String(formData.get("accentColor") ?? "").trim() || null;
+  const aboutText = String(formData.get("aboutText") ?? "").trim() || null;
+  const contactEmail = String(formData.get("contactEmail") ?? "").trim() || null;
+  const contactPhone = String(formData.get("contactPhone") ?? "").trim() || null;
+  const addressLine = String(formData.get("addressLine") ?? "").trim() || null;
+
+  try {
+    await prisma.shop.update({
+      where: { id: shopId },
+      data: {
+        heroHeadline,
+        heroSubtext,
+        tagline,
+        accentColor,
+        aboutText,
+        contactEmail,
+        contactPhone,
+        addressLine,
+      },
+    });
+    revalidatePath("/");
+    revalidatePath("/admin/storefront");
+    return { ok: true };
+  } catch {
+    return { error: "Could not save settings." };
+  }
+}
+
+export type ContentBlockFormState = {
+  error?: string;
+  ok?: boolean;
+};
+
+export async function addContentBlock(
+  _prev: ContentBlockFormState,
+  formData: FormData,
+): Promise<ContentBlockFormState> {
+  const shopId = await getAuthedShopId();
+  if (!shopId) return { error: "Sign in required." };
+
+  const title = String(formData.get("title") ?? "").trim() || null;
+  const body = String(formData.get("body") ?? "").trim();
+  const kind = String(formData.get("kind") ?? "text").trim();
+
+  if (!body) return { error: "Content body is required." };
+
+  const maxOrder = await prisma.shopContentBlock.aggregate({
+    where: { shopId },
+    _max: { sortOrder: true },
+  });
+  const sortOrder = (maxOrder._max.sortOrder ?? -1) + 1;
+
+  try {
+    const created = await prisma.shopContentBlock.create({
+      data: { shopId, kind, title, body, sortOrder, visible: true },
+    });
+    await addContentBlockToLayout(shopId, created.id);
+    revalidatePath("/");
+    revalidatePath("/admin/content");
+    revalidatePath("/admin/storefront/layout");
+    return { ok: true };
+  } catch {
+    return { error: "Could not add content block." };
+  }
+}
+
+export async function updateContentBlock(
+  _prev: ContentBlockFormState,
+  formData: FormData,
+): Promise<ContentBlockFormState> {
+  const shopId = await getAuthedShopId();
+  if (!shopId) return { error: "Sign in required." };
+
+  const id = String(formData.get("id") ?? "");
+  const title = String(formData.get("title") ?? "").trim() || null;
+  const body = String(formData.get("body") ?? "").trim();
+  const visible = formData.get("visible") === "true";
+
+  if (!id || !body) return { error: "Content body is required." };
+
+  const block = await prisma.shopContentBlock.findFirst({ where: { id, shopId } });
+  if (!block) return { error: "Content block not found." };
+
+  try {
+    await prisma.shopContentBlock.update({
+      where: { id },
+      data: { title, body, visible },
+    });
+    revalidatePath("/");
+    revalidatePath("/admin/content");
+    return { ok: true };
+  } catch {
+    return { error: "Could not update content block." };
+  }
+}
+
+export async function deleteContentBlock(
+  _prev: ContentBlockFormState,
+  formData: FormData,
+): Promise<ContentBlockFormState> {
+  const shopId = await getAuthedShopId();
+  if (!shopId) return { error: "Sign in required." };
+
+  const id = String(formData.get("id") ?? "");
+  if (!id) return { error: "Missing block." };
+
+  const block = await prisma.shopContentBlock.findFirst({ where: { id, shopId } });
+  if (!block) return { error: "Content block not found." };
+
+  try {
+    await prisma.shopStorefrontBlock.deleteMany({
+      where: { shopId, contentBlockId: id },
+    });
+    await prisma.shopContentBlock.delete({ where: { id } });
+    revalidatePath("/");
+    revalidatePath("/admin/content");
+    revalidatePath("/admin/storefront/layout");
+    return { ok: true };
+  } catch {
+    return { error: "Could not remove content block." };
+  }
+}

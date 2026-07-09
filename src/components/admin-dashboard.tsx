@@ -1,0 +1,155 @@
+import Link from "next/link";
+import type { DashboardStats } from "@/lib/admin-queries";
+import type { MerchantType } from "@/lib/merchant-types";
+import { merchantTypeLabel } from "@/lib/merchant-types";
+import { card, cardTitle, pageMain, pageSubtitle, pageTitle, tableHead, tableRow, tableWrap, badge } from "@/lib/ui-classes";
+
+function formatPrice(cents: number) {
+  return (cents / 100).toLocaleString(undefined, {
+    style: "currency",
+    currency: "USD",
+  });
+}
+
+function formatDateTime(iso: string) {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function StatCard(props: { label: string; value: string | number; sub?: string }) {
+  return (
+    <div className="flex flex-col rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+        {props.label}
+      </p>
+      <p className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+        {props.value}
+      </p>
+      {props.sub ? (
+        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{props.sub}</p>
+      ) : null}
+    </div>
+  );
+}
+
+export function AdminDashboard(props: {
+  stats: DashboardStats;
+  shopName: string;
+  merchantType: MerchantType;
+}) {
+  const { stats, shopName, merchantType } = props;
+
+  return (
+    <main className={pageMain}>
+      <div>
+        <h1 className={pageTitle}>Dashboard</h1>
+        <p className={pageSubtitle}>
+          Overview for {shopName}{" "}
+          <span className={badge}>{merchantTypeLabel(merchantType)}</span>
+        </p>
+      </div>
+
+      <section>
+        <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          Appointments
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label="Today" value={stats.todayCount} sub={formatPrice(stats.todayRevenueCents)} />
+          <StatCard label="This week" value={stats.weekCount} sub={formatPrice(stats.weekRevenueCents)} />
+          <StatCard label="This month" value={stats.monthCount} sub={formatPrice(stats.monthRevenueCents)} />
+          <StatCard label="All time" value={stats.totalCount} />
+        </div>
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          Your shop
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <StatCard label="Active staff" value={stats.activeStaff} />
+          <StatCard label="Services" value={stats.serviceCount} />
+          <Link
+            href="/admin/book"
+            className="flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-white p-4 text-center transition hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:hover:bg-zinc-800"
+          >
+            <span className="text-2xl">+</span>
+            <span className="mt-1 text-xs font-medium uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
+              Book appointment
+            </span>
+          </Link>
+        </div>
+      </section>
+
+      <section className={`min-w-0 ${card}`}>
+        <h2 className={cardTitle}>Recent bookings</h2>
+        {stats.recentAppointments.length === 0 ? (
+          <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">No appointments yet.</p>
+        ) : (
+          <div className={`mt-3 ${tableWrap}`}>
+            <table className="w-full min-w-[32rem] text-left text-sm">
+              <thead>
+                <tr className={tableHead}>
+                  <th className="px-3 py-2 font-medium">Client</th>
+                  <th className="px-3 py-2 font-medium">Service</th>
+                  <th className="px-3 py-2 font-medium">Stylist</th>
+                  <th className="px-3 py-2 font-medium">Date</th>
+                  <th className="px-3 py-2 font-medium">Price</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.recentAppointments.map((a) => (
+                  <tr key={a.id} className={tableRow}>
+                    <td className="px-3 py-2.5 font-medium text-zinc-900 dark:text-zinc-50">
+                      {a.clientName}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className={badge}>{a.serviceName}</span>
+                    </td>
+                    <td className="px-3 py-2.5 text-zinc-600 dark:text-zinc-400">{a.stylistName}</td>
+                    <td className="px-3 py-2.5 text-zinc-600 dark:text-zinc-400">{formatDateTime(a.startAt)}</td>
+                    <td className="px-3 py-2.5 text-zinc-600 dark:text-zinc-400">{formatPrice(a.priceCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Link
+          href="/admin/storefront"
+          className={`${card} transition hover:border-zinc-300 dark:hover:border-zinc-700`}
+        >
+          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Storefront</p>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Customize your homepage look and feel.
+          </p>
+        </Link>
+        <Link
+          href="/admin/storefront/layout"
+          className={`${card} transition hover:border-zinc-300 dark:hover:border-zinc-700`}
+        >
+          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Page layout</p>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Choose sections and drag to reorder your storefront.
+          </p>
+        </Link>
+        <Link
+          href="/admin/content"
+          className={`${card} transition hover:border-zinc-300 dark:hover:border-zinc-700`}
+        >
+          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Content</p>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Add sections and information to your booking page.
+          </p>
+        </Link>
+      </div>
+    </main>
+  );
+}
