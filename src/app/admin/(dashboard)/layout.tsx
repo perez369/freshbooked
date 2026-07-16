@@ -14,6 +14,7 @@ export default async function AdminDashboardLayout({
   return (
     <ShopAdminShell
       shopName={ctx.shop.name}
+      merchantType={ctx.shop.merchantType}
       ownerSession={session}
       fillViewport={fillViewport}
     >

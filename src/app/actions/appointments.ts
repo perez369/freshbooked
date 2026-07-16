@@ -2,6 +2,8 @@
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { assertAppointmentSlotAvailable } from "@/app/actions/availability";
+import { dateFromYmdTime } from "@/lib/availability";
 import { requireOwnerSession } from "@/lib/owner-auth";
 import { prisma } from "@/lib/prisma";
 
@@ -57,12 +59,17 @@ export async function createAppointment(
   );
   if (!okIds) return { error: "Invalid stylist or service for this shop." };
 
-  const [y, mo, d] = date.split("-").map(Number);
-  const [hh, mm] = time.split(":").map(Number);
-  if (!y || !mo || !d || Number.isNaN(hh) || Number.isNaN(mm)) {
-    return { error: "Invalid date or time." };
-  }
-  const startAt = new Date(y, mo - 1, d, hh, mm, 0, 0);
+  const slotCheck = await assertAppointmentSlotAvailable({
+    shopId: shop.id,
+    stylistId,
+    serviceId,
+    dateYmd: date,
+    time,
+  });
+  if (!slotCheck.ok) return { error: slotCheck.error };
+
+  const startAt = dateFromYmdTime(date, time);
+  if (!startAt) return { error: "Invalid date or time." };
 
   const manageToken = randomBytes(16).toString("hex");
 
@@ -132,9 +139,18 @@ export async function updateAppointment(
   );
   if (!okIds) return { error: "Invalid stylist or service for this shop." };
 
-  const [y, mo, d] = date.split("-").map(Number);
-  const [hh, mm] = time.split(":").map(Number);
-  const startAt = new Date(y, mo - 1, d, hh, mm, 0, 0);
+  const slotCheck = await assertAppointmentSlotAvailable({
+    shopId: shop.id,
+    stylistId,
+    serviceId,
+    dateYmd: date,
+    time,
+    excludeAppointmentId: id,
+  });
+  if (!slotCheck.ok) return { error: slotCheck.error };
+
+  const startAt = dateFromYmdTime(date, time);
+  if (!startAt) return { error: "Invalid date or time." };
 
   try {
     await prisma.appointment.update({
@@ -204,12 +220,18 @@ export async function updateAppointmentByToken(
   );
   if (!okIds) return { error: "Invalid stylist or service." };
 
-  const [y, mo, d] = date.split("-").map(Number);
-  const [hh, mm] = time.split(":").map(Number);
-  if (!y || !mo || !d || Number.isNaN(hh) || Number.isNaN(mm)) {
-    return { error: "Invalid date or time." };
-  }
-  const startAt = new Date(y, mo - 1, d, hh, mm, 0, 0);
+  const slotCheck = await assertAppointmentSlotAvailable({
+    shopId: existing.shopId,
+    stylistId,
+    serviceId,
+    dateYmd: date,
+    time,
+    excludeAppointmentId: existing.id,
+  });
+  if (!slotCheck.ok) return { error: slotCheck.error };
+
+  const startAt = dateFromYmdTime(date, time);
+  if (!startAt) return { error: "Invalid date or time." };
 
   try {
     await prisma.appointment.update({

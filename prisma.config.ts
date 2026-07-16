@@ -11,6 +11,7 @@ export default defineConfig({
   },
   engine: "classic",
   datasource: {
-    url: env("DATABASE_URL"),
+    // Direct (unpooled) URL required for migrate / introspect against Neon
+    url: env("DATABASE_URL_UNPOOLED"),
   },
 });

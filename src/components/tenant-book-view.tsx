@@ -1,4 +1,5 @@
 import { StorefrontBlocksView } from "@/components/storefront-blocks-view";
+import { getCustomerSession } from "@/lib/customer-auth";
 import type { StorefrontBlockType } from "@/lib/storefront-blocks";
 import { getStorefrontPreviewData } from "@/lib/storefront-preview-data";
 import { getVisibleStorefrontLayout } from "@/lib/storefront-layout-db";
@@ -11,8 +12,16 @@ export async function TenantBookView(props: {
 }) {
   const { shopId, shopSlug, shopName, shopTagline } = props;
 
+  const customerSession = await getCustomerSession();
+  const customerUserId =
+    customerSession?.shopId === shopId ? customerSession.userId : null;
+
   const [previewData, layoutBlocks] = await Promise.all([
-    getStorefrontPreviewData(shopId, { name: shopName, slug: shopSlug, tagline: shopTagline }),
+    getStorefrontPreviewData(
+      shopId,
+      { name: shopName, slug: shopSlug, tagline: shopTagline },
+      { customerUserId },
+    ),
     getVisibleStorefrontLayout(shopId),
   ]);
 

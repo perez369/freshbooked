@@ -1,9 +1,9 @@
 import { AdminStaffPage } from "@/components/admin-staff-page";
-import { requireTenantAdminPage } from "@/lib/owner-page";
+import { requireSchedulingMerchantPage } from "@/lib/owner-page";
 import { prisma } from "@/lib/prisma";
 
 export default async function StaffAdminPage() {
-  const { ctx } = await requireTenantAdminPage();
+  const { ctx } = await requireSchedulingMerchantPage();
 
   const staff = await prisma.stylist.findMany({
     where: { shopId: ctx.shop.id },

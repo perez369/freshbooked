@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { DashboardStats } from "@/lib/admin-queries";
+import type { ContentCreatorDashboardStats } from "@/lib/content-creator-queries";
 import type { MerchantType } from "@/lib/merchant-types";
-import { merchantTypeLabel } from "@/lib/merchant-types";
+import { isContentCreatorMerchant, merchantTypeLabel, PLAN_INTERVAL_LABELS, type PlanInterval } from "@/lib/merchant-types";
 import { card, cardTitle, pageMain, pageSubtitle, pageTitle, tableHead, tableRow, tableWrap, badge } from "@/lib/ui-classes";
 
 function formatPrice(cents: number) {
@@ -37,7 +38,139 @@ function StatCard(props: { label: string; value: string | number; sub?: string }
   );
 }
 
-export function AdminDashboard(props: {
+function planIntervalLabel(interval: string) {
+  return PLAN_INTERVAL_LABELS[interval as PlanInterval] ?? "per month";
+}
+
+function ContentCreatorDashboard(props: {
+  stats: ContentCreatorDashboardStats;
+  shopName: string;
+  merchantType: MerchantType;
+}) {
+  const { stats, shopName, merchantType } = props;
+
+  return (
+    <main className={pageMain}>
+      <div>
+        <h1 className={pageTitle}>Dashboard</h1>
+        <p className={pageSubtitle}>
+          Overview for {shopName}{" "}
+          <span className={badge}>{merchantTypeLabel(merchantType)}</span>
+        </p>
+      </div>
+
+      <section>
+        <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          Membership
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <StatCard label="Active plans" value={stats.activePlanCount} sub={`${stats.planCount} total`} />
+          <StatCard label="Content blocks" value={stats.contentBlockCount} />
+          <Link
+            href="/admin/plans"
+            className="flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-white p-4 text-center transition hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:hover:bg-zinc-800"
+          >
+            <span className="text-2xl">+</span>
+            <span className="mt-1 text-xs font-medium uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
+              Add plan
+            </span>
+          </Link>
+        </div>
+      </section>
+
+      {stats.plans.length > 0 ? (
+        <section className={`min-w-0 ${card}`}>
+          <h2 className={cardTitle}>Your plans</h2>
+          <div className={`mt-3 ${tableWrap}`}>
+            <table className="w-full min-w-[24rem] text-left text-sm">
+              <thead>
+                <tr className={tableHead}>
+                  <th className="px-3 py-2 font-medium">Plan</th>
+                  <th className="px-3 py-2 font-medium">Price</th>
+                  <th className="px-3 py-2 font-medium">Gated content</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.plans.map((plan) => (
+                  <tr key={plan.id} className={tableRow}>
+                    <td className="px-3 py-2.5 font-medium text-zinc-900 dark:text-zinc-50">{plan.name}</td>
+                    <td className="px-3 py-2.5 text-zinc-600 dark:text-zinc-400">
+                      {formatPrice(plan.priceCents)} {planIntervalLabel(plan.interval)}
+                    </td>
+                    <td className="px-3 py-2.5 text-zinc-600 dark:text-zinc-400">
+                      {plan._count.contentBlocks} block{plan._count.contentBlocks === 1 ? "" : "s"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : (
+        <section className={card}>
+          <h2 className={cardTitle}>Get started</h2>
+          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+            Create subscription tiers with different prices and content levels. Add the Membership
+            section to your storefront from Page layout.
+          </p>
+          <Link href="/admin/plans" className="mt-4 inline-block text-sm font-medium text-zinc-900 underline dark:text-zinc-100">
+            Create your first plan →
+          </Link>
+        </section>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Link
+          href="/admin/plans"
+          className={`${card} transition hover:border-zinc-300 dark:hover:border-zinc-700`}
+        >
+          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Plans</p>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Set subscription prices and what each tier includes.
+          </p>
+        </Link>
+        <Link
+          href="/admin/events"
+          className={`${card} transition hover:border-zinc-300 dark:hover:border-zinc-700`}
+        >
+          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Events</p>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Push live sessions and drops onto member calendars.
+          </p>
+        </Link>
+        <Link
+          href="/admin/content"
+          className={`${card} transition hover:border-zinc-300 dark:hover:border-zinc-700`}
+        >
+          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Content</p>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Write posts and sections — lock them to specific plans.
+          </p>
+        </Link>
+        <Link
+          href="/admin/storefront"
+          className={`${card} transition hover:border-zinc-300 dark:hover:border-zinc-700`}
+        >
+          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Storefront</p>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Customize your homepage look and feel.
+          </p>
+        </Link>
+        <Link
+          href="/admin/storefront/layout"
+          className={`${card} transition hover:border-zinc-300 dark:hover:border-zinc-700`}
+        >
+          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Page layout</p>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Choose sections and drag to reorder your storefront.
+          </p>
+        </Link>
+      </div>
+    </main>
+  );
+}
+
+function SchedulingDashboard(props: {
   stats: DashboardStats;
   shopName: string;
   merchantType: MerchantType;
@@ -151,5 +284,37 @@ export function AdminDashboard(props: {
         </Link>
       </div>
     </main>
+  );
+}
+
+export function AdminDashboard(props: {
+  stats: DashboardStats;
+  contentStats?: ContentCreatorDashboardStats;
+  shopName: string;
+  merchantType: MerchantType;
+}) {
+  if (isContentCreatorMerchant(props.merchantType)) {
+    return (
+      <ContentCreatorDashboard
+        stats={
+          props.contentStats ?? {
+            planCount: 0,
+            activePlanCount: 0,
+            contentBlockCount: 0,
+            plans: [],
+          }
+        }
+        shopName={props.shopName}
+        merchantType={props.merchantType}
+      />
+    );
+  }
+
+  return (
+    <SchedulingDashboard
+      stats={props.stats}
+      shopName={props.shopName}
+      merchantType={props.merchantType}
+    />
   );
 }

@@ -1,10 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { ConsumerBookPanel } from "@/components/consumer-book-panel";
+import { ConsumerBookWizard } from "@/components/consumer-book-wizard";
+import { StorefrontPlansBlock } from "@/components/storefront-plans-block";
 import { StorefrontServicesBlock } from "@/components/storefront-services-block";
+import { StorefrontTeamBlock } from "@/components/storefront-team-block";
 import type { StorefrontLayoutItem } from "@/lib/storefront-blocks";
 import type { StorefrontPreviewData } from "@/lib/storefront-preview-data";
-import { card, cardText, cardTitle, pageMain, pageSubtitle, pageTitle } from "@/lib/ui-classes";
+import { card, cardText, cardTitle, navLink, pageMain, pageSubtitle, pageTitle } from "@/lib/ui-classes";
 
 type StorefrontBlocksViewProps = {
   blocks: StorefrontLayoutItem[];
@@ -44,7 +48,9 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
   const subtext =
     data.heroSubtext ||
     data.shopTagline ||
-    "Schedule your visit online. You will receive a link to change or cancel.";
+    (data.plans.length > 0
+      ? "Choose a membership tier to support this creator."
+      : "Schedule your visit online. You will receive a link to change or cancel.");
   const accentStyle = data.accentColor
     ? ({ "--accent": data.accentColor, "--accent-fg": "#fff" } as React.CSSProperties)
     : undefined;
@@ -53,6 +59,21 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
 
   return (
     <main className={className} style={accentStyle}>
+      {!preview && data.plans.length > 0 ? (
+        <div className="flex justify-end">
+          {data.member.signedIn ? (
+            <Link href={data.member.accountHref} className={navLink}>
+              {data.member.subscribedPlanName
+                ? `Member · ${data.member.subscribedPlanName}`
+                : "Your account"}
+            </Link>
+          ) : (
+            <Link href={data.member.loginHref} className={navLink}>
+              Member sign in
+            </Link>
+          )}
+        </div>
+      ) : null}
       {visibleBlocks.map((block) => {
         switch (block.blockType) {
           case "hero":
@@ -91,12 +112,7 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
             return blockShell(
               block.id,
               highlightedBlockId,
-              <p key={block.id} className="text-sm text-zinc-600 dark:text-zinc-400">
-                Team:{" "}
-                <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                  {data.stylists.map((s) => s.name).join(", ")}
-                </span>
-              </p>,
+              <StorefrontTeamBlock key={block.id} members={data.stylists} />,
             );
           case "booking":
             if (!canBook) {
@@ -115,6 +131,31 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
               block.id,
               highlightedBlockId,
               <ConsumerBookPanel
+                key={block.id}
+                shopSlug={data.shopSlug}
+                stylists={data.stylists}
+                services={data.services}
+                defaultDateYmd={data.defaultDateYmd}
+                preview={preview}
+              />,
+            );
+          case "booking_wizard":
+            if (!canBook) {
+              return blockShell(
+                block.id,
+                highlightedBlockId,
+                <p
+                  key={block.id}
+                  className={`${cardText} rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900`}
+                >
+                  Online booking is not available yet. Please contact the shop.
+                </p>,
+              );
+            }
+            return blockShell(
+              block.id,
+              highlightedBlockId,
+              <ConsumerBookWizard
                 key={block.id}
                 shopSlug={data.shopSlug}
                 stylists={data.stylists}
@@ -159,14 +200,50 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
               highlightedBlockId,
               <section key={block.id} className={card}>
                 {content.title ? <h2 className={cardTitle}>{content.title}</h2> : null}
-                <p
-                  className={`${content.title ? "mt-2" : ""} whitespace-pre-wrap text-sm text-zinc-700 dark:text-zinc-300`}
-                >
-                  {content.body}
-                </p>
+                {content.requiredPlanName ? (
+                  <p
+                    className={`${content.title ? "mt-2" : ""} text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400`}
+                  >
+                    {content.requiredPlanName} members only
+                  </p>
+                ) : null}
+                {content.locked ? (
+                  <div className={`${content.title || content.requiredPlanName ? "mt-2" : ""}`}>
+                    <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                      This content is for {content.requiredPlanName} members.
+                    </p>
+                    <Link
+                      href={
+                        data.member.signedIn
+                          ? data.member.accountHref
+                          : data.member.loginHref
+                      }
+                      className="mt-3 inline-block text-sm font-medium text-zinc-900 underline dark:text-zinc-100"
+                    >
+                      {data.member.signedIn ? "Upgrade your plan" : "Sign in to unlock"}
+                    </Link>
+                  </div>
+                ) : (
+                  <p
+                    className={`${content.title || content.requiredPlanName ? "mt-2" : ""} whitespace-pre-wrap text-sm text-zinc-700 dark:text-zinc-300`}
+                  >
+                    {content.body}
+                  </p>
+                )}
               </section>,
             );
           }
+          case "plans":
+            return blockShell(
+              block.id,
+              highlightedBlockId,
+              <StorefrontPlansBlock
+                key={block.id}
+                plans={data.plans}
+                member={data.member}
+                preview={preview}
+              />,
+            );
           default:
             return null;
         }

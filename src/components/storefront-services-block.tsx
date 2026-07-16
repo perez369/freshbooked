@@ -1,4 +1,5 @@
 import { card, cardTitle } from "@/lib/ui-classes";
+import { RemoteImage } from "@/components/remote-image";
 import type { ServicesLayout } from "@/lib/services-layout";
 
 export type StorefrontService = {
@@ -25,18 +26,8 @@ function ServiceMeta(props: { service: StorefrontService }) {
   );
 }
 
-function ServiceImage(props: { service: StorefrontService; className?: string }) {
-  const { service, className = "" } = props;
-  if (service.imageUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={service.imageUrl}
-        alt=""
-        className={`object-cover ${className}`}
-      />
-    );
-  }
+function ServiceImagePlaceholder(props: { className?: string }) {
+  const { className = "" } = props;
   return (
     <div
       className={`flex items-center justify-center bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500 ${className}`}
@@ -50,6 +41,21 @@ function ServiceImage(props: { service: StorefrontService; className?: string })
         />
       </svg>
     </div>
+  );
+}
+
+function ServiceImage(props: { service: StorefrontService; className?: string }) {
+  const { service, className = "" } = props;
+  if (!service.imageUrl) {
+    return <ServiceImagePlaceholder className={className} />;
+  }
+
+  return (
+    <RemoteImage
+      src={service.imageUrl}
+      className={`object-cover ${className}`}
+      fallback={<ServiceImagePlaceholder className={className} />}
+    />
   );
 }
 

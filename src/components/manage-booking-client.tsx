@@ -8,6 +8,7 @@ import {
   updateAppointmentByToken,
   type AppointmentFormState,
 } from "@/app/actions/appointments";
+import { AppointmentSlotPicker } from "@/components/appointment-slot-picker";
 import { btn, card, cardTitle, input, labelUpper, pageMain, pageSubtitle, pageTitle } from "@/lib/ui-classes";
 
 type Stylist = { id: string; name: string };
@@ -41,6 +42,7 @@ function ymdFromIso(iso: string) {
 }
 
 export function ManageBookingClient(props: {
+  appointmentId: string;
   manageToken: string;
   shopSlug: string;
   shopName: string;
@@ -55,18 +57,22 @@ export function ManageBookingClient(props: {
 }) {
   const router = useRouter();
   const {
+    appointmentId,
     manageToken,
     shopName,
+    shopSlug,
     clientName,
     phone,
     notes,
     startAtIso,
-    stylistId,
-    serviceId,
     stylists,
     services,
   } = props;
 
+  const [stylistId, setStylistId] = useState(props.stylistId);
+  const [serviceId, setServiceId] = useState(props.serviceId);
+  const [date, setDate] = useState(ymdFromIso(startAtIso));
+  const [time, setTime] = useState(timeInputValue(startAtIso));
   const [updateState, updateAction, updatePending] = useActionState(
     updateAppointmentByToken,
     {} as AppointmentFormState,
@@ -90,79 +96,71 @@ export function ManageBookingClient(props: {
 
       <section className={card}>
         <h2 className={cardTitle}>Details</h2>
-        <form
-          action={updateAction}
-          className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
-        >
+        <form action={updateAction} className="mt-3 space-y-4">
           <input type="hidden" name="manageToken" value={manageToken} />
-          <label className="min-w-[12rem] flex-1">
-            <span className={labelUpper}>Name</span>
-            <input
-              name="clientName"
-              required
-              defaultValue={clientName}
-              className={input}
-            />
-          </label>
-          <label className="min-w-[10rem] flex-1">
-            <span className={labelUpper}>Phone</span>
-            <input
-              name="phone"
-              type="tel"
-              defaultValue={phone ?? ""}
-              className={input}
-            />
-          </label>
-          <label className="w-40">
-            <span className={labelUpper}>Date</span>
-            <input
-              name="date"
-              type="date"
-              required
-              defaultValue={ymdFromIso(startAtIso)}
-              className={input}
-            />
-          </label>
-          <label className="w-32">
-            <span className={labelUpper}>Time</span>
-            <input
-              name="time"
-              type="time"
-              required
-              defaultValue={timeInputValue(startAtIso)}
-              className={input}
-            />
-          </label>
-          <label className="min-w-[10rem] flex-1">
-            <span className={labelUpper}>Stylist</span>
-            <select
-              name="stylistId"
-              required
-              defaultValue={stylistId}
-              className={input}
-            >
-              {stylists.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-[12rem] flex-1">
-            <span className={labelUpper}>Service</span>
-            <select
-              name="serviceId"
-              required
-              defaultValue={serviceId}
-              className={input}
-            >
-              {services.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} — {s.durationMinutes} min · {formatPrice(s.priceCents)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="sm:col-span-2">
+              <span className={labelUpper}>Name</span>
+              <input
+                name="clientName"
+                required
+                defaultValue={clientName}
+                className={input}
+              />
+            </label>
+            <label>
+              <span className={labelUpper}>Phone</span>
+              <input
+                name="phone"
+                type="tel"
+                defaultValue={phone ?? ""}
+                className={input}
+              />
+            </label>
+            <label>
+              <span className={labelUpper}>Stylist</span>
+              <select
+                name="stylistId"
+                required
+                value={stylistId}
+                onChange={(e) => setStylistId(e.target.value)}
+                className={input}
+              >
+                {stylists.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="sm:col-span-2">
+              <span className={labelUpper}>Service</span>
+              <select
+                name="serviceId"
+                required
+                value={serviceId}
+                onChange={(e) => setServiceId(e.target.value)}
+                className={input}
+              >
+                {services.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} — {s.durationMinutes} min · {formatPrice(s.priceCents)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <AppointmentSlotPicker
+            shopSlug={shopSlug}
+            stylistId={stylistId}
+            serviceId={serviceId}
+            date={date}
+            time={time}
+            onDateChange={setDate}
+            onTimeChange={setTime}
+            excludeAppointmentId={appointmentId}
+          />
           <label className="min-w-full flex-1 sm:min-w-[16rem]">
             <span className={labelUpper}>Notes</span>
             <textarea

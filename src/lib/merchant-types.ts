@@ -26,3 +26,28 @@ export function parseMerchantType(value: string): MerchantType | null {
 export function merchantTypeLabel(type: MerchantType): string {
   return MERCHANT_TYPE_LABELS[type];
 }
+
+/** Content creators sell subscription tiers instead of booking appointments. */
+export function isContentCreatorMerchant(type: MerchantType): boolean {
+  return type === "CONTENT_CREATOR";
+}
+
+export function isSchedulingMerchant(type: MerchantType): boolean {
+  return !isContentCreatorMerchant(type);
+}
+
+export const PLAN_INTERVALS = ["month", "year"] as const;
+export type PlanInterval = (typeof PLAN_INTERVALS)[number];
+
+export const PLAN_INTERVAL_LABELS: Record<PlanInterval, string> = {
+  month: "per month",
+  year: "per year",
+};
+
+export function isPlanInterval(value: string): value is PlanInterval {
+  return (PLAN_INTERVALS as readonly string[]).includes(value);
+}
+
+export function parsePlanInterval(value: string): PlanInterval {
+  return isPlanInterval(value) ? value : "month";
+}

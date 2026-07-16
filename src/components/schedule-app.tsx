@@ -9,6 +9,7 @@ import {
   updateAppointment,
   type AppointmentFormState,
 } from "@/app/actions/appointments";
+import { AppointmentSlotPicker } from "@/components/appointment-slot-picker";
 import {
   btn,
   card,
@@ -157,6 +158,24 @@ export function ScheduleApp(props: {
   const defaultStylist = stylists[0]?.id ?? "";
   const defaultService = services[0]?.id ?? "";
 
+  const [walkInStylistId, setWalkInStylistId] = useState(defaultStylist);
+  const [walkInServiceId, setWalkInServiceId] = useState(defaultService);
+  const [walkInTime, setWalkInTime] = useState("");
+
+  const [editStylistId, setEditStylistId] = useState("");
+  const [editServiceId, setEditServiceId] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editTime, setEditTime] = useState("");
+
+  useEffect(() => {
+    if (!editing) return;
+    setEditStylistId(editing.stylist.id);
+    setEditServiceId(editing.service.id);
+    setEditDate(ymdFromIso(editing.startAt));
+    setEditTime(timeInputValue(editing.startAt));
+    setUpdateError(null);
+  }, [editing]);
+
   return (
     <main className={pageMain}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -275,12 +294,14 @@ export function ScheduleApp(props: {
                   <input name="phone" type="tel" className={input} />
                 </label>
                 <label>
-                  <span className={labelUpper}>Time</span>
-                  <input name="time" type="time" required defaultValue="09:00" className={input} />
-                </label>
-                <label>
                   <span className={labelUpper}>Stylist</span>
-                  <select name="stylistId" required defaultValue={defaultStylist} className={input}>
+                  <select
+                    name="stylistId"
+                    required
+                    value={walkInStylistId}
+                    onChange={(e) => setWalkInStylistId(e.target.value)}
+                    className={input}
+                  >
                     {stylists.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -290,7 +311,13 @@ export function ScheduleApp(props: {
                 </label>
                 <label>
                   <span className={labelUpper}>Service</span>
-                  <select name="serviceId" required defaultValue={defaultService} className={input}>
+                  <select
+                    name="serviceId"
+                    required
+                    value={walkInServiceId}
+                    onChange={(e) => setWalkInServiceId(e.target.value)}
+                    className={input}
+                  >
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} — {s.durationMinutes} min ({formatPrice(s.priceCents)})
@@ -298,6 +325,16 @@ export function ScheduleApp(props: {
                     ))}
                   </select>
                 </label>
+                <AppointmentSlotPicker
+                  shopSlug={shopSlug}
+                  stylistId={walkInStylistId}
+                  serviceId={walkInServiceId}
+                  date={dateYmd}
+                  time={walkInTime}
+                  onDateChange={() => {}}
+                  onTimeChange={setWalkInTime}
+                  fixedDate
+                />
                 <label>
                   <span className={labelUpper}>Notes (optional)</span>
                   <textarea name="notes" rows={2} className={input} />
@@ -305,7 +342,11 @@ export function ScheduleApp(props: {
                 {createState.error ? (
                   <p className="text-sm text-red-600 dark:text-red-400">{createState.error}</p>
                 ) : null}
-                <button type="submit" disabled={createPending} className={btn}>
+                <button
+                  type="submit"
+                  disabled={createPending || !walkInTime}
+                  className={btn}
+                >
                   {createPending ? "Saving…" : "Add appointment"}
                 </button>
               </form>
@@ -357,57 +398,49 @@ export function ScheduleApp(props: {
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
-                <label>
-                  <span className={labelUpper}>Date</span>
-                  <input
-                    name="date"
-                    type="date"
+                <label className="col-span-2">
+                  <span className={labelUpper}>Stylist</span>
+                  <select
+                    name="stylistId"
                     required
-                    defaultValue={ymdFromIso(editing.startAt)}
+                    value={editStylistId}
+                    onChange={(e) => setEditStylistId(e.target.value)}
                     className={input}
-                  />
+                  >
+                    {stylists.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                <label>
-                  <span className={labelUpper}>Time</span>
-                  <input
-                    name="time"
-                    type="time"
+                <label className="col-span-2">
+                  <span className={labelUpper}>Service</span>
+                  <select
+                    name="serviceId"
                     required
-                    defaultValue={timeInputValue(editing.startAt)}
+                    value={editServiceId}
+                    onChange={(e) => setEditServiceId(e.target.value)}
                     className={input}
-                  />
+                  >
+                    {services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} — {s.durationMinutes} min ({formatPrice(s.priceCents)})
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </div>
-              <label>
-                <span className={labelUpper}>Stylist</span>
-                <select
-                  name="stylistId"
-                  required
-                  defaultValue={editing.stylist.id}
-                  className={input}
-                >
-                  {stylists.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className={labelUpper}>Service</span>
-                <select
-                  name="serviceId"
-                  required
-                  defaultValue={editing.service.id}
-                  className={input}
-                >
-                  {services.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} — {s.durationMinutes} min ({formatPrice(s.priceCents)})
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <AppointmentSlotPicker
+                shopSlug={shopSlug}
+                stylistId={editStylistId}
+                serviceId={editServiceId}
+                date={editDate}
+                time={editTime}
+                onDateChange={setEditDate}
+                onTimeChange={setEditTime}
+                excludeAppointmentId={editing.id}
+              />
               <label>
                 <span className={labelUpper}>Notes</span>
                 <textarea
@@ -420,7 +453,7 @@ export function ScheduleApp(props: {
               {updateError ? (
                 <p className="text-sm text-red-600 dark:text-red-400">{updateError}</p>
               ) : null}
-              <button type="submit" disabled={updateLoading} className={btn}>
+              <button type="submit" disabled={updateLoading || !editTime} className={btn}>
                 {updateLoading ? "Saving…" : "Save changes"}
               </button>
             </form>

@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
+import { isContentCreatorMerchant } from "@/lib/merchant-types";
 import {
+  DEFAULT_CONTENT_CREATOR_STOREFRONT_LAYOUT,
   DEFAULT_STOREFRONT_LAYOUT,
   type StorefrontLayoutItem,
 } from "@/lib/storefront-blocks";
@@ -8,8 +10,18 @@ export async function ensureDefaultStorefrontLayout(shopId: string) {
   const count = await prisma.shopStorefrontBlock.count({ where: { shopId } });
   if (count > 0) return;
 
+  const shop = await prisma.shop.findUnique({
+    where: { id: shopId },
+    select: { merchantType: true },
+  });
+
+  const defaultLayout =
+    shop && isContentCreatorMerchant(shop.merchantType)
+      ? DEFAULT_CONTENT_CREATOR_STOREFRONT_LAYOUT
+      : DEFAULT_STOREFRONT_LAYOUT;
+
   await prisma.shopStorefrontBlock.createMany({
-    data: DEFAULT_STOREFRONT_LAYOUT.map((blockType, index) => ({
+    data: defaultLayout.map((blockType, index) => ({
       shopId,
       blockType,
       sortOrder: index,
@@ -23,7 +35,7 @@ export async function ensureDefaultStorefrontLayout(shopId: string) {
     select: { id: true, visible: true },
   });
 
-  let order = DEFAULT_STOREFRONT_LAYOUT.length;
+  let order = defaultLayout.length;
   for (const block of contentBlocks) {
     await prisma.shopStorefrontBlock.create({
       data: {

@@ -5,12 +5,12 @@ import {
   getStylistsForShop,
 } from "@/lib/schedule-queries";
 import { todayYmd } from "@/lib/date-bounds";
-import { requireTenantAdminPage } from "@/lib/owner-page";
+import { requireSchedulingMerchantPage } from "@/lib/owner-page";
 
 type Props = { searchParams?: Promise<{ date?: string }> };
 
 export async function AdminSchedulePage({ searchParams }: Props) {
-  const { ctx } = await requireTenantAdminPage();
+  const { ctx } = await requireSchedulingMerchantPage();
 
   const sp = (await searchParams) ?? {};
   const dateYmd =

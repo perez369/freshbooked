@@ -6,9 +6,11 @@ import { requireOwnerSession } from "@/lib/owner-auth";
 import { resolveRequestContext } from "@/lib/request-context";
 import {
   BUILTIN_STOREFRONT_BLOCKS,
+  CONTENT_CREATOR_BUILTIN_BLOCKS,
   isStorefrontBlockType,
   type StorefrontBlockType,
 } from "@/lib/storefront-blocks";
+import { isContentCreatorMerchant } from "@/lib/merchant-types";
 import {
   addContentBlockToLayout,
   ensureDefaultStorefrontLayout,
@@ -101,6 +103,16 @@ export async function toggleStorefrontBlockVisibility(
   }
 }
 
+async function getBuiltinBlocksForShop(shopId: string): Promise<StorefrontBlockType[]> {
+  const shop = await prisma.shop.findUnique({
+    where: { id: shopId },
+    select: { merchantType: true },
+  });
+  return shop && isContentCreatorMerchant(shop.merchantType)
+    ? CONTENT_CREATOR_BUILTIN_BLOCKS
+    : BUILTIN_STOREFRONT_BLOCKS;
+}
+
 export async function addStorefrontBlock(
   blockType: string,
   contentBlockId?: string,
@@ -128,7 +140,7 @@ export async function addStorefrontBlock(
     return { ok: true };
   }
 
-  if (!(BUILTIN_STOREFRONT_BLOCKS as readonly string[]).includes(blockType)) {
+  if (!(await getBuiltinBlocksForShop(shopId)).includes(blockType as StorefrontBlockType)) {
     return { error: "Invalid block type." };
   }
 
@@ -199,10 +211,11 @@ export type BuiltinBlockOption = StorefrontBlockType;
 
 export async function listAvailableBuiltinBlocks(shopId: string): Promise<BuiltinBlockOption[]> {
   await ensureDefaultStorefrontLayout(shopId);
+  const allowed = await getBuiltinBlocksForShop(shopId);
   const existing = await prisma.shopStorefrontBlock.findMany({
     where: { shopId, contentBlockId: null },
     select: { blockType: true },
   });
   const used = new Set(existing.map((b) => b.blockType));
-  return BUILTIN_STOREFRONT_BLOCKS.filter((t) => !used.has(t));
+  return allowed.filter((t) => !used.has(t));
 }

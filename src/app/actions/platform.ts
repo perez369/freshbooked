@@ -12,6 +12,7 @@ import {
 import { normalizeEmail } from "@/lib/platform-auth";
 import { requirePlatformSession } from "@/lib/platform-auth";
 import { parseMerchantType } from "@/lib/merchant-types";
+import { ensureDefaultStorefrontLayout } from "@/lib/storefront-layout-db";
 
 export type PlatformFormState = {
   error?: string;
@@ -101,6 +102,8 @@ export async function createAccount(
   if (existingSlug) return { error: "That account id is already in use." };
 
   try {
+    let createdShopId = "";
+
     await prisma.$transaction(async (tx) => {
       const owner = await upsertOwnerUser(tx, ownerEmail, ownerName);
 
@@ -114,12 +117,16 @@ export async function createAccount(
         },
       });
 
+      createdShopId = shop.id;
+
       if (hostname) {
         await tx.shopDomain.create({
           data: { shopId: shop.id, hostname },
         });
       }
     });
+
+    await ensureDefaultStorefrontLayout(createdShopId);
 
     revalidatePath("/");
     return { ok: true };

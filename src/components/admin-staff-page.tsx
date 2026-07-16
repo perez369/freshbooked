@@ -28,6 +28,9 @@ type StaffMember = {
   id: string;
   name: string;
   active: boolean;
+  instagramHandle: string | null;
+  instagramUsername: string | null;
+  instagramProfileImageUrl: string | null;
   _count: { appointments: number };
 };
 
@@ -52,14 +55,36 @@ function EditRow(props: { member: StaffMember; onDone: () => void }) {
 
   return (
     <tr className={tableRow}>
-      <td className="px-3 py-3" colSpan={4}>
-        <form action={updateAction} className="flex flex-wrap items-end gap-3">
+      <td className="px-3 py-3" colSpan={5}>
+        <form action={updateAction} className="grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="id" value={member.id} />
-          <label className="min-w-[10rem] flex-1">
+          <label className="sm:col-span-2">
             <span className={labelUpper}>Name</span>
             <input name="name" required defaultValue={member.name} className={input} />
           </label>
-          <label className="flex items-center gap-2 self-center pt-4">
+          <label className="sm:col-span-2">
+            <span className={labelUpper}>Instagram handle</span>
+            <input
+              name="instagramHandle"
+              defaultValue={member.instagramHandle ? `@${member.instagramHandle}` : ""}
+              className={input}
+              placeholder="@username"
+            />
+          </label>
+          {member.instagramProfileImageUrl ? (
+            <div className="flex items-center gap-2 sm:col-span-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={member.instagramProfileImageUrl}
+                alt=""
+                className="h-10 w-10 rounded-full object-cover"
+              />
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Profile photo from @{member.instagramUsername || member.instagramHandle}
+              </p>
+            </div>
+          ) : null}
+          <label className="flex items-center gap-2 self-center sm:col-span-2">
             <input
               type="checkbox"
               name="active"
@@ -69,7 +94,7 @@ function EditRow(props: { member: StaffMember; onDone: () => void }) {
             />
             <span className="text-sm text-zinc-700 dark:text-zinc-300">Active</span>
           </label>
-          <div className="flex gap-2">
+          <div className="flex gap-2 sm:col-span-2">
             <button type="submit" disabled={updatePending} className={btnSm}>
               {updatePending ? "Saving…" : "Save"}
             </button>
@@ -123,16 +148,22 @@ export function AdminStaffPage(props: { staff: StaffMember[] }) {
         <p className={cardText}>They&apos;ll appear as a bookable option on your public site.</p>
         <form
           action={addAction}
-          className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end"
+          className="mt-3 grid gap-3 sm:grid-cols-2 sm:items-end"
           key={addState.ok ? "added" : "form"}
         >
-          <label className="min-w-[12rem] flex-1">
+          <label>
             <span className={labelUpper}>Name</span>
             <input name="name" required className={input} placeholder="Alex" />
           </label>
-          <button type="submit" disabled={addPending} className={btn}>
-            {addPending ? "Adding…" : "Add"}
-          </button>
+          <label>
+            <span className={labelUpper}>Instagram handle</span>
+            <input name="instagramHandle" className={input} placeholder="@username" />
+          </label>
+          <div className="sm:col-span-2">
+            <button type="submit" disabled={addPending} className={btn}>
+              {addPending ? "Adding…" : "Add"}
+            </button>
+          </div>
         </form>
         {addState.error ? (
           <p className="mt-3 text-sm text-red-600 dark:text-red-400">{addState.error}</p>
@@ -156,6 +187,7 @@ export function AdminStaffPage(props: { staff: StaffMember[] }) {
               <thead>
                 <tr className={tableHead}>
                   <th className="px-3 py-2 font-medium">Name</th>
+                  <th className="px-3 py-2 font-medium">Instagram</th>
                   <th className="px-3 py-2 font-medium">Status</th>
                   <th className="px-3 py-2 font-medium">Appointments</th>
                   <th className="w-20 px-3 py-2" aria-label="Actions" />
@@ -169,6 +201,9 @@ export function AdminStaffPage(props: { staff: StaffMember[] }) {
                     <tr key={m.id} className={tableRow}>
                       <td className="px-3 py-3 font-medium text-zinc-900 dark:text-zinc-50">
                         {m.name}
+                      </td>
+                      <td className="px-3 py-3 text-zinc-600 dark:text-zinc-400">
+                        {m.instagramHandle ? `@${m.instagramHandle}` : "—"}
                       </td>
                       <td className="px-3 py-3">
                         <span className={badge}>

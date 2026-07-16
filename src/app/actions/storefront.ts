@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOwnerSession } from "@/lib/owner-auth";
+import { isContentCreatorMerchant } from "@/lib/merchant-types";
 import { resolveRequestContext } from "@/lib/request-context";
 import { addContentBlockToLayout } from "@/lib/storefront-layout-db";
 
@@ -65,6 +66,24 @@ export type ContentBlockFormState = {
   ok?: boolean;
 };
 
+async function parseRequiredPlanId(
+  shopId: string,
+  raw: string,
+  isContentCreator: boolean,
+): Promise<string | null | { error: string }> {
+  if (!isContentCreator) return null;
+
+  const value = raw.trim();
+  if (!value) return null;
+
+  const plan = await prisma.contentPlan.findFirst({
+    where: { id: value, shopId },
+    select: { id: true },
+  });
+  if (!plan) return { error: "Invalid plan selected." };
+  return plan.id;
+}
+
 export async function addContentBlock(
   _prev: ContentBlockFormState,
   formData: FormData,
@@ -72,9 +91,21 @@ export async function addContentBlock(
   const shopId = await getAuthedShopId();
   if (!shopId) return { error: "Sign in required." };
 
+  const ctx = await resolveRequestContext();
+  const isContentCreator =
+    ctx.kind === "tenant" && isContentCreatorMerchant(ctx.shop.merchantType);
+
   const title = String(formData.get("title") ?? "").trim() || null;
   const body = String(formData.get("body") ?? "").trim();
   const kind = String(formData.get("kind") ?? "text").trim();
+  const requiredPlanResult = await parseRequiredPlanId(
+    shopId,
+    String(formData.get("requiredPlanId") ?? ""),
+    isContentCreator,
+  );
+  if (typeof requiredPlanResult === "object" && requiredPlanResult !== null && "error" in requiredPlanResult) {
+    return requiredPlanResult;
+  }
 
   if (!body) return { error: "Content body is required." };
 
@@ -86,7 +117,15 @@ export async function addContentBlock(
 
   try {
     const created = await prisma.shopContentBlock.create({
-      data: { shopId, kind, title, body, sortOrder, visible: true },
+      data: {
+        shopId,
+        kind,
+        title,
+        body,
+        sortOrder,
+        visible: true,
+        requiredPlanId: requiredPlanResult,
+      },
     });
     await addContentBlockToLayout(shopId, created.id);
     revalidatePath("/");
@@ -105,10 +144,22 @@ export async function updateContentBlock(
   const shopId = await getAuthedShopId();
   if (!shopId) return { error: "Sign in required." };
 
+  const ctx = await resolveRequestContext();
+  const isContentCreator =
+    ctx.kind === "tenant" && isContentCreatorMerchant(ctx.shop.merchantType);
+
   const id = String(formData.get("id") ?? "");
   const title = String(formData.get("title") ?? "").trim() || null;
   const body = String(formData.get("body") ?? "").trim();
   const visible = formData.get("visible") === "true";
+  const requiredPlanResult = await parseRequiredPlanId(
+    shopId,
+    String(formData.get("requiredPlanId") ?? ""),
+    isContentCreator,
+  );
+  if (typeof requiredPlanResult === "object" && requiredPlanResult !== null && "error" in requiredPlanResult) {
+    return requiredPlanResult;
+  }
 
   if (!id || !body) return { error: "Content body is required." };
 
@@ -118,7 +169,12 @@ export async function updateContentBlock(
   try {
     await prisma.shopContentBlock.update({
       where: { id },
-      data: { title, body, visible },
+      data: {
+        title,
+        body,
+        visible,
+        requiredPlanId: isContentCreator ? requiredPlanResult : null,
+      },
     });
     revalidatePath("/");
     revalidatePath("/admin/content");

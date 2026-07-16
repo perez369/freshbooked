@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   createAppointment,
   type AppointmentFormState,
 } from "@/app/actions/appointments";
+import { AppointmentSlotPicker } from "@/components/appointment-slot-picker";
 import {
   btn,
   card,
@@ -31,13 +32,14 @@ export function AdminBookPage(props: {
   defaultDateYmd: string;
 }) {
   const { shopSlug, stylists, services, defaultDateYmd } = props;
+  const [stylistId, setStylistId] = useState(stylists[0]?.id ?? "");
+  const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
+  const [date, setDate] = useState(defaultDateYmd);
+  const [time, setTime] = useState("");
   const [state, action, pending] = useActionState(
     createAppointment,
     {} as AppointmentFormState,
   );
-
-  const defaultStylist = stylists[0]?.id ?? "";
-  const defaultService = services[0]?.id ?? "";
 
   return (
     <main className={pageMain}>
@@ -67,16 +69,14 @@ export function AdminBookPage(props: {
             <input name="phone" type="tel" className={input} />
           </label>
           <label>
-            <span className={labelUpper}>Date</span>
-            <input name="date" type="date" required defaultValue={defaultDateYmd} className={input} />
-          </label>
-          <label>
-            <span className={labelUpper}>Time</span>
-            <input name="time" type="time" required defaultValue="10:00" className={input} />
-          </label>
-          <label>
             <span className={labelUpper}>Stylist</span>
-            <select name="stylistId" required defaultValue={defaultStylist} className={input}>
+            <select
+              name="stylistId"
+              required
+              value={stylistId}
+              onChange={(e) => setStylistId(e.target.value)}
+              className={input}
+            >
               {stylists.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
@@ -84,7 +84,13 @@ export function AdminBookPage(props: {
           </label>
           <label className="sm:col-span-2">
             <span className={labelUpper}>Service</span>
-            <select name="serviceId" required defaultValue={defaultService} className={input}>
+            <select
+              name="serviceId"
+              required
+              value={serviceId}
+              onChange={(e) => setServiceId(e.target.value)}
+              className={input}
+            >
               {services.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name} — {s.durationMinutes} min · {formatPrice(s.priceCents)}
@@ -92,6 +98,19 @@ export function AdminBookPage(props: {
               ))}
             </select>
           </label>
+
+          <div className="sm:col-span-2">
+            <AppointmentSlotPicker
+              shopSlug={shopSlug}
+              stylistId={stylistId}
+              serviceId={serviceId}
+              date={date}
+              time={time}
+              onDateChange={setDate}
+              onTimeChange={setTime}
+            />
+          </div>
+
           <label className="sm:col-span-2">
             <span className={labelUpper}>Notes (optional)</span>
             <textarea name="notes" rows={3} className={input} />
@@ -103,17 +122,14 @@ export function AdminBookPage(props: {
             <p className="sm:col-span-2 text-sm text-green-700 dark:text-green-400">
               Appointment booked.{" "}
               {state.managePath ? (
-                <a
-                  href={state.managePath}
-                  className="underline"
-                >
+                <a href={state.managePath} className="underline">
                   View confirmation
                 </a>
               ) : null}
             </p>
           ) : null}
           <div className="sm:col-span-2">
-            <button type="submit" disabled={pending} className={btn}>
+            <button type="submit" disabled={pending || !time} className={btn}>
               {pending ? "Booking…" : "Book appointment"}
             </button>
           </div>

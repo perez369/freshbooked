@@ -69,18 +69,28 @@ export async function verifyLoginCode(email: string, code: string): Promise<bool
 export async function sendLoginCodeEmail(
   email: string,
   code: string,
-  options?: { shopName?: string },
+  options?: { shopName?: string; audience?: "admin" | "member" },
 ) {
   const shopName = options?.shopName?.trim();
-  const subject = shopName
-    ? `Your ${shopName} admin sign-in code`
-    : "Your FreshBooked sign-in code";
-  const text = shopName
-    ? `Your admin sign-in code for ${shopName} is ${code}. It expires in 10 minutes.\n\nIf you did not request this, you can ignore this email.`
-    : `Your sign-in code is ${code}. It expires in 10 minutes.\n\nIf you did not request this, you can ignore this email.`;
-  const html = shopName
-    ? `<p>Your admin sign-in code for <strong>${shopName}</strong> is <strong>${code}</strong>.</p><p>It expires in 10 minutes.</p><p>If you did not request this, you can ignore this email.</p>`
-    : `<p>Your sign-in code is <strong>${code}</strong>.</p><p>It expires in 10 minutes.</p><p>If you did not request this, you can ignore this email.</p>`;
+  const audience = options?.audience ?? (shopName ? "admin" : "platform");
+  const subject =
+    audience === "member" && shopName
+      ? `Your ${shopName} sign-in code`
+      : audience === "admin" && shopName
+        ? `Your ${shopName} admin sign-in code`
+        : "Your FreshBooked sign-in code";
+  const text =
+    audience === "member" && shopName
+      ? `Your sign-in code for ${shopName} is ${code}. It expires in 10 minutes.\n\nIf you did not request this, you can ignore this email.`
+      : shopName
+        ? `Your admin sign-in code for ${shopName} is ${code}. It expires in 10 minutes.\n\nIf you did not request this, you can ignore this email.`
+        : `Your sign-in code is ${code}. It expires in 10 minutes.\n\nIf you did not request this, you can ignore this email.`;
+  const html =
+    audience === "member" && shopName
+      ? `<p>Your sign-in code for <strong>${shopName}</strong> is <strong>${code}</strong>.</p><p>It expires in 10 minutes.</p><p>If you did not request this, you can ignore this email.</p>`
+      : shopName
+        ? `<p>Your admin sign-in code for <strong>${shopName}</strong> is <strong>${code}</strong>.</p><p>It expires in 10 minutes.</p><p>If you did not request this, you can ignore this email.</p>`
+        : `<p>Your sign-in code is <strong>${code}</strong>.</p><p>It expires in 10 minutes.</p><p>If you did not request this, you can ignore this email.</p>`;
 
   const key =
     process.env.MAILERSEND_API_KEY?.trim() ??

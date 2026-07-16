@@ -8,7 +8,27 @@ import {
 
 export type StorefrontContentBlock = {
   title: string | null;
-  body: string;
+  body: string | null;
+  requiredPlanId: string | null;
+  requiredPlanName: string | null;
+  locked: boolean;
+};
+
+export type StorefrontPlanPreview = {
+  id: string;
+  name: string;
+  description: string | null;
+  features: string | null;
+  priceCents: number;
+  interval: string;
+};
+
+export type StorefrontMember = {
+  signedIn: boolean;
+  subscribedPlanId: string | null;
+  subscribedPlanName: string | null;
+  accountHref: string;
+  loginHref: string;
 };
 
 export type StorefrontPreviewData = {
@@ -26,38 +46,79 @@ export type StorefrontPreviewData = {
   services: Awaited<ReturnType<typeof getServicesForShop>>;
   stylists: Awaited<ReturnType<typeof getStylistsForShop>>;
   contentById: Record<string, StorefrontContentBlock>;
+  plans: StorefrontPlanPreview[];
+  member: StorefrontMember;
   defaultDateYmd: string;
 };
 
 export async function getStorefrontPreviewData(
   shopId: string,
   shop: { name: string; slug: string; tagline: string | null },
+  options?: { customerUserId?: string | null },
 ): Promise<StorefrontPreviewData> {
-  const [services, stylists, settings, contentBlocks] = await Promise.all([
-    getServicesForShop(shopId),
-    getStylistsForShop(shopId),
-    prisma.shop.findUnique({
-      where: { id: shopId },
-      select: {
-        heroHeadline: true,
-        heroSubtext: true,
-        accentColor: true,
-        aboutText: true,
-        contactEmail: true,
-        contactPhone: true,
-        addressLine: true,
-        servicesLayout: true,
-      },
-    }),
-    prisma.shopContentBlock.findMany({
-      where: { shopId },
-      select: { id: true, title: true, body: true },
-    }),
-  ]);
+  const customerUserId = options?.customerUserId ?? null;
+
+  const [services, stylists, settings, contentBlocks, plans, subscription] =
+    await Promise.all([
+      getServicesForShop(shopId),
+      getStylistsForShop(shopId),
+      prisma.shop.findUnique({
+        where: { id: shopId },
+        select: {
+          heroHeadline: true,
+          heroSubtext: true,
+          accentColor: true,
+          aboutText: true,
+          contactEmail: true,
+          contactPhone: true,
+          addressLine: true,
+          servicesLayout: true,
+        },
+      }),
+      prisma.shopContentBlock.findMany({
+        where: { shopId },
+        select: {
+          id: true,
+          title: true,
+          body: true,
+          requiredPlanId: true,
+          requiredPlan: { select: { id: true, name: true } },
+        },
+      }),
+      prisma.contentPlan.findMany({
+        where: { shopId, active: true },
+        orderBy: { sortOrder: "asc" },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          features: true,
+          priceCents: true,
+          interval: true,
+        },
+      }),
+      customerUserId
+        ? prisma.contentSubscription.findFirst({
+            where: { shopId, userId: customerUserId, status: "active" },
+            include: { plan: { select: { id: true, name: true } } },
+          })
+        : Promise.resolve(null),
+    ]);
+
+  const subscribedPlanId = subscription?.plan.id ?? null;
 
   const contentById: Record<string, StorefrontContentBlock> = {};
   for (const block of contentBlocks) {
-    contentById[block.id] = { title: block.title, body: block.body };
+    const locked = Boolean(
+      block.requiredPlanId && block.requiredPlanId !== subscribedPlanId,
+    );
+    contentById[block.id] = {
+      title: block.title,
+      body: locked ? null : block.body,
+      requiredPlanId: block.requiredPlanId,
+      requiredPlanName: block.requiredPlan?.name ?? null,
+      locked,
+    };
   }
 
   return {
@@ -75,6 +136,14 @@ export async function getStorefrontPreviewData(
     services,
     stylists,
     contentById,
+    plans,
+    member: {
+      signedIn: Boolean(customerUserId),
+      subscribedPlanId,
+      subscribedPlanName: subscription?.plan.name ?? null,
+      accountHref: "/account",
+      loginHref: "/account/login",
+    },
     defaultDateYmd: todayYmd(),
   };
 }

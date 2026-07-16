@@ -3,8 +3,10 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Vercel Neon sets DATABASE_URL_UNPOOLED; use the same value locally if you only have one URL
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 enum MerchantType {
@@ -21,14 +23,15 @@ enum ServicesLayout {
 }
 
 model User {
-  id             String        @id @default(cuid())
-  email          String        @unique
-  passwordHash   String
-  name           String
-  ownedShops     Shop[]
-  customerVisits Appointment[] @relation("CustomerAppointments")
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  id               String               @id @default(cuid())
+  email            String               @unique
+  passwordHash     String
+  name             String
+  ownedShops       Shop[]
+  customerVisits   Appointment[]        @relation("CustomerAppointments")
+  subscriptions    ContentSubscription[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
 }
 
 model Shop {
@@ -47,16 +50,79 @@ model Shop {
   contactPhone  String?
   addressLine   String?
   servicesLayout ServicesLayout @default(LIST)
+  availability  ShopAvailability[]
   domains       ShopDomain[]
   stylists      Stylist[]
   services      Service[]
   appointments  Appointment[]
   contentBlocks ShopContentBlock[]
+  contentPlans  ContentPlan[]
+  subscriptions ContentSubscription[]
+  calendarEvents CalendarEvent[]
   storefrontBlocks ShopStorefrontBlock[]
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
   @@index([ownerId])
+}
+
+model ContentPlan {
+  id            String               @id @default(cuid())
+  shopId        String
+  shop          Shop                 @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name          String
+  description   String?
+  features      String?
+  priceCents    Int
+  interval      String               @default("month")
+  sortOrder     Int                  @default(0)
+  active        Boolean              @default(true)
+  contentBlocks ShopContentBlock[]
+  subscriptions ContentSubscription[]
+  calendarEvents CalendarEvent[]
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([shopId, sortOrder])
+}
+
+/** Customer membership for a content creator plan. */
+model ContentSubscription {
+  id                String      @id @default(cuid())
+  shopId            String
+  shop              Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId            String
+  plan              ContentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  status            String      @default("active")
+  calendarFeedToken String      @unique
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@unique([shopId, userId])
+  @@index([shopId, planId])
+  @@index([userId])
+}
+
+/** Events the creator publishes into subscriber calendar feeds. */
+model CalendarEvent {
+  id             String       @id @default(cuid())
+  shopId         String
+  shop           Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
+  location       String?
+  startAt        DateTime
+  endAt          DateTime
+  /** Null = all active subscribers; otherwise only that plan tier. */
+  requiredPlanId String?
+  requiredPlan   ContentPlan? @relation(fields: [requiredPlanId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([shopId, startAt])
+  @@index([requiredPlanId])
 }
 
 model ShopContentBlock {
@@ -68,11 +134,14 @@ model ShopContentBlock {
   body             String
   sortOrder        Int                    @default(0)
   visible          Boolean                @default(true)
+  requiredPlanId   String?
+  requiredPlan     ContentPlan?           @relation(fields: [requiredPlanId], references: [id], onDelete: SetNull)
   storefrontBlocks ShopStorefrontBlock[]
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
 
   @@index([shopId, sortOrder])
+  @@index([requiredPlanId])
 }
 
 model ShopStorefrontBlock {
@@ -102,15 +171,31 @@ model ShopDomain {
 }
 
 model Stylist {
-  id           String        @id @default(cuid())
-  shopId       String
-  shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  name         String
-  active       Boolean       @default(true)
-  appointments Appointment[]
+  id                      String        @id @default(cuid())
+  shopId                  String
+  shop                    Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name                    String
+  active                  Boolean       @default(true)
+  instagramHandle         String?
+  instagramUsername       String?
+  instagramProfileImageUrl String?
+  appointments            Appointment[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
+  @@index([shopId])
+}
+
+model ShopAvailability {
+  id           String @id @default(cuid())
+  shopId       String
+  shop         Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  dayOfWeek    Int
+  enabled      Boolean @default(true)
+  startMinutes Int
+  endMinutes   Int
+
+  @@unique([shopId, dayOfWeek])
   @@index([shopId])
 }
 

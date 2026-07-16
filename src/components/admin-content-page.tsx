@@ -21,6 +21,8 @@ import {
   badge,
 } from "@/lib/ui-classes";
 
+type ContentPlanOption = { id: string; name: string };
+
 type ContentBlock = {
   id: string;
   kind: string;
@@ -28,6 +30,8 @@ type ContentBlock = {
   body: string;
   sortOrder: number;
   visible: boolean;
+  requiredPlanId: string | null;
+  requiredPlan: { name: string } | null;
 };
 
 const BLOCK_KINDS = [
@@ -37,8 +41,35 @@ const BLOCK_KINDS = [
   { value: "policy", label: "Policy" },
 ];
 
-function BlockEditor(props: { block: ContentBlock; onDone: () => void }) {
-  const { block, onDone } = props;
+function PlanAccessSelect(props: {
+  plans: ContentPlanOption[];
+  defaultValue?: string | null;
+}) {
+  const { plans, defaultValue } = props;
+  if (plans.length === 0) return null;
+
+  return (
+    <label>
+      <span className={labelUpper}>Required plan (optional)</span>
+      <select name="requiredPlanId" defaultValue={defaultValue ?? ""} className={input}>
+        <option value="">Free — visible to everyone</option>
+        {plans.map((plan) => (
+          <option key={plan.id} value={plan.id}>
+            {plan.name} members only
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function BlockEditor(props: {
+  block: ContentBlock;
+  plans: ContentPlanOption[];
+  isContentCreator: boolean;
+  onDone: () => void;
+}) {
+  const { block, plans, isContentCreator, onDone } = props;
   const [updateState, updateAction, updatePending] = useActionState(
     async (prev: ContentBlockFormState, fd: FormData) => {
       const result = await updateContentBlock(prev, fd);
@@ -71,6 +102,9 @@ function BlockEditor(props: { block: ContentBlock; onDone: () => void }) {
           <span className={labelUpper}>Content</span>
           <textarea name="body" rows={4} defaultValue={block.body} required className={input} />
         </label>
+        {isContentCreator ? (
+          <PlanAccessSelect plans={plans} defaultValue={block.requiredPlanId} />
+        ) : null}
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
@@ -85,7 +119,9 @@ function BlockEditor(props: { block: ContentBlock; onDone: () => void }) {
           <button type="submit" disabled={updatePending} className={btnSm}>
             {updatePending ? "Saving…" : "Save"}
           </button>
-          <button type="button" onClick={onDone} className={btnSm}>Cancel</button>
+          <button type="button" onClick={onDone} className={btnSm}>
+            Cancel
+          </button>
         </div>
         {updateState.error ? (
           <p className="text-sm text-red-600 dark:text-red-400">{updateState.error}</p>
@@ -93,7 +129,11 @@ function BlockEditor(props: { block: ContentBlock; onDone: () => void }) {
       </form>
       <form action={deleteAction} className="mt-3 border-t border-zinc-100 pt-3 dark:border-zinc-800">
         <input type="hidden" name="id" value={block.id} />
-        <button type="submit" disabled={deletePending} className="text-sm text-red-600 hover:underline dark:text-red-400">
+        <button
+          type="submit"
+          disabled={deletePending}
+          className="text-sm text-red-600 hover:underline dark:text-red-400"
+        >
           Delete block
         </button>
         {deleteState.error ? (
@@ -104,8 +144,12 @@ function BlockEditor(props: { block: ContentBlock; onDone: () => void }) {
   );
 }
 
-export function AdminContentPage(props: { blocks: ContentBlock[] }) {
-  const { blocks } = props;
+export function AdminContentPage(props: {
+  blocks: ContentBlock[];
+  plans: ContentPlanOption[];
+  isContentCreator: boolean;
+}) {
+  const { blocks, plans, isContentCreator } = props;
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addState, addAction, addPending] = useActionState(
     addContentBlock,
@@ -117,15 +161,15 @@ export function AdminContentPage(props: { blocks: ContentBlock[] }) {
       <div>
         <h1 className={pageTitle}>Content</h1>
         <p className={pageSubtitle}>
-          Write custom sections for your storefront. Add them to your page from Page layout.
+          {isContentCreator
+            ? "Write posts and sections for your storefront. Lock content to a subscription plan, or leave it free for everyone."
+            : "Write custom sections for your storefront. Add them to your page from Page layout."}
         </p>
       </div>
 
       <section className={card}>
         <h2 className={cardTitle}>Add content block</h2>
-        <p className={cardText}>
-          Each block becomes a section on your storefront.
-        </p>
+        <p className={cardText}>Each block becomes a section on your storefront.</p>
         <form
           action={addAction}
           className="mt-3 space-y-3"
@@ -136,7 +180,9 @@ export function AdminContentPage(props: { blocks: ContentBlock[] }) {
               <span className={labelUpper}>Type</span>
               <select name="kind" className={input} defaultValue="text">
                 {BLOCK_KINDS.map((k) => (
-                  <option key={k.value} value={k.value}>{k.label}</option>
+                  <option key={k.value} value={k.value}>
+                    {k.label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -147,8 +193,15 @@ export function AdminContentPage(props: { blocks: ContentBlock[] }) {
           </div>
           <label>
             <span className={labelUpper}>Content</span>
-            <textarea name="body" rows={4} required className={input} placeholder="Write your content here..." />
+            <textarea
+              name="body"
+              rows={4}
+              required
+              className={input}
+              placeholder="Write your content here..."
+            />
           </label>
+          {isContentCreator ? <PlanAccessSelect plans={plans} /> : null}
           <button type="submit" disabled={addPending} className={btn}>
             {addPending ? "Adding…" : "Add block"}
           </button>
@@ -173,6 +226,8 @@ export function AdminContentPage(props: { blocks: ContentBlock[] }) {
               <BlockEditor
                 key={b.id}
                 block={b}
+                plans={plans}
+                isContentCreator={isContentCreator}
                 onDone={() => setEditingId(null)}
               />
             ) : (
@@ -181,10 +236,15 @@ export function AdminContentPage(props: { blocks: ContentBlock[] }) {
                 className="flex items-start justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className={badge}>
                       {BLOCK_KINDS.find((k) => k.value === b.kind)?.label ?? b.kind}
                     </span>
+                    {b.requiredPlan ? (
+                      <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                        {b.requiredPlan.name} only
+                      </span>
+                    ) : null}
                     {!b.visible ? (
                       <span className="text-xs text-zinc-500 dark:text-zinc-400">Hidden</span>
                     ) : null}
@@ -192,7 +252,7 @@ export function AdminContentPage(props: { blocks: ContentBlock[] }) {
                   {b.title ? (
                     <p className="mt-2 font-medium text-zinc-900 dark:text-zinc-50">{b.title}</p>
                   ) : null}
-                  <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400 line-clamp-3 whitespace-pre-wrap">
+                  <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-zinc-600 dark:text-zinc-400">
                     {b.body}
                   </p>
                 </div>

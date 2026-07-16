@@ -24,6 +24,7 @@ export default async function ManageBookingPage({ params }: Props) {
 
   return (
     <ManageBookingClient
+      appointmentId={appointment.id}
       manageToken={token}
       shopSlug={ctx.shop.slug}
       shopName={ctx.shop.name}
