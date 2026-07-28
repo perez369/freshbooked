@@ -27,6 +27,10 @@ type ShopSettings = {
   contactEmail: string | null;
   contactPhone: string | null;
   addressLine: string | null;
+  calendarBlockHeadline: string | null;
+  calendarBlockBody: string | null;
+  calendarPageHeadline: string | null;
+  calendarPageBody: string | null;
 };
 
 const ACCENT_COLORS = [
@@ -149,6 +153,54 @@ export function AdminStorefrontPage(props: { settings: ShopSettings }) {
                 defaultValue={settings.aboutText ?? ""}
                 className={input}
                 placeholder="We've been serving the community since..."
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className={card}>
+          <h2 className={cardTitle}>Calendar subscribe</h2>
+          <p className={cardText}>
+            Copy for the storefront block and the dedicated follow page at{" "}
+            <span className="font-mono text-xs">/calendar</span>. Add the block from Page layout.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="sm:col-span-2">
+              <span className={labelUpper}>Block headline</span>
+              <input
+                name="calendarBlockHeadline"
+                defaultValue={settings.calendarBlockHeadline ?? ""}
+                className={input}
+                placeholder="Add us to your calendar"
+              />
+            </label>
+            <label className="sm:col-span-2">
+              <span className={labelUpper}>Block text</span>
+              <textarea
+                name="calendarBlockBody"
+                rows={3}
+                defaultValue={settings.calendarBlockBody ?? ""}
+                className={input}
+                placeholder="Signed-in members can follow our calendar so updates show up automatically."
+              />
+            </label>
+            <label className="sm:col-span-2">
+              <span className={labelUpper}>Follow page headline</span>
+              <input
+                name="calendarPageHeadline"
+                defaultValue={settings.calendarPageHeadline ?? ""}
+                className={input}
+                placeholder="Follow our calendar"
+              />
+            </label>
+            <label className="sm:col-span-2">
+              <span className={labelUpper}>Follow page text</span>
+              <textarea
+                name="calendarPageBody"
+                rows={5}
+                defaultValue={settings.calendarPageBody ?? ""}
+                className={input}
+                placeholder="Welcome — here’s how to sync our calendar to your phone or computer…"
               />
             </label>
           </div>

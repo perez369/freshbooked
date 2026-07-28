@@ -1,3 +1,9 @@
+import {
+  dayOfWeekInTimeZone,
+  getDefaultShopTimeZone,
+  zonedWallTimeToUtc,
+} from "@/lib/timezone";
+
 export type ShopHoursDay = {
   dayOfWeek: number;
   enabled: boolean;
@@ -53,13 +59,13 @@ export function parseYmd(ymd: string): { y: number; m: number; d: number } | nul
   return { y, m: mo, d };
 }
 
-export function dateFromYmdTime(ymd: string, time: string): Date | null {
-  const parts = parseYmd(ymd);
-  const minutes = timeToMinutes(time);
-  if (!parts || minutes === null) return null;
-  const h = Math.floor(minutes / 60);
-  const min = minutes % 60;
-  return new Date(parts.y, parts.m - 1, parts.d, h, min, 0, 0);
+/** Wall-clock date+time in the shop timezone → absolute Instant. */
+export function dateFromYmdTime(
+  ymd: string,
+  time: string,
+  timeZone: string = getDefaultShopTimeZone(),
+): Date | null {
+  return zonedWallTimeToUtc(ymd, time, timeZone);
 }
 
 export function appointmentsOverlap(
@@ -78,6 +84,7 @@ export function computeAvailableSlots(params: {
   serviceDurationMinutes: number;
   shopHours: ShopHoursDay[];
   existingAppointments: ExistingAppointmentBlock[];
+  timeZone?: string;
   slotIntervalMinutes?: number;
   now?: Date;
 }): string[] {
@@ -86,14 +93,14 @@ export function computeAvailableSlots(params: {
     serviceDurationMinutes,
     shopHours,
     existingAppointments,
+    timeZone = getDefaultShopTimeZone(),
     slotIntervalMinutes = SLOT_INTERVAL_MINUTES,
     now = new Date(),
   } = params;
 
-  const parts = parseYmd(dateYmd);
-  if (!parts || serviceDurationMinutes < 1) return [];
+  if (!parseYmd(dateYmd) || serviceDurationMinutes < 1) return [];
 
-  const day = new Date(parts.y, parts.m - 1, parts.d, 12, 0, 0, 0).getDay();
+  const day = dayOfWeekInTimeZone(dateYmd, timeZone);
   const hours = shopHours.find((h) => h.dayOfWeek === day);
   if (!hours?.enabled) return [];
 
@@ -102,8 +109,8 @@ export function computeAvailableSlots(params: {
 
   const slots: string[] = [];
   for (let minute = hours.startMinutes; minute <= latestStart; minute += slotIntervalMinutes) {
-    const startAt = new Date(parts.y, parts.m - 1, parts.d, Math.floor(minute / 60), minute % 60, 0, 0);
-    if (startAt.getTime() < now.getTime()) continue;
+    const startAt = dateFromYmdTime(dateYmd, minutesToTime(minute), timeZone);
+    if (!startAt || startAt.getTime() < now.getTime()) continue;
 
     const conflicts = existingAppointments.some((apt) =>
       appointmentsOverlap(startAt, serviceDurationMinutes, apt.startAt, apt.durationMinutes),

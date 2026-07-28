@@ -15,12 +15,14 @@ export async function TenantBookView(props: {
   const customerSession = await getCustomerSession();
   const customerUserId =
     customerSession?.shopId === shopId ? customerSession.userId : null;
+  const customerName =
+    customerSession?.shopId === shopId ? customerSession.name : null;
 
   const [previewData, layoutBlocks] = await Promise.all([
     getStorefrontPreviewData(
       shopId,
       { name: shopName, slug: shopSlug, tagline: shopTagline },
-      { customerUserId },
+      { customerUserId, customerName },
     ),
     getVisibleStorefrontLayout(shopId),
   ]);

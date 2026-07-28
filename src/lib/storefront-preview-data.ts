@@ -25,6 +25,7 @@ export type StorefrontPlanPreview = {
 
 export type StorefrontMember = {
   signedIn: boolean;
+  customerName: string | null;
   subscribedPlanId: string | null;
   subscribedPlanName: string | null;
   accountHref: string;
@@ -42,6 +43,8 @@ export type StorefrontPreviewData = {
   contactEmail: string | null;
   contactPhone: string | null;
   addressLine: string | null;
+  calendarBlockHeadline: string | null;
+  calendarBlockBody: string | null;
   servicesLayout: ServicesLayout;
   services: Awaited<ReturnType<typeof getServicesForShop>>;
   stylists: Awaited<ReturnType<typeof getStylistsForShop>>;
@@ -54,9 +57,10 @@ export type StorefrontPreviewData = {
 export async function getStorefrontPreviewData(
   shopId: string,
   shop: { name: string; slug: string; tagline: string | null },
-  options?: { customerUserId?: string | null },
+  options?: { customerUserId?: string | null; customerName?: string | null },
 ): Promise<StorefrontPreviewData> {
   const customerUserId = options?.customerUserId ?? null;
+  const customerName = options?.customerName ?? null;
 
   const [services, stylists, settings, contentBlocks, plans, subscription] =
     await Promise.all([
@@ -72,7 +76,10 @@ export async function getStorefrontPreviewData(
           contactEmail: true,
           contactPhone: true,
           addressLine: true,
+          calendarBlockHeadline: true,
+          calendarBlockBody: true,
           servicesLayout: true,
+          timezone: true,
         },
       }),
       prisma.shopContentBlock.findMany({
@@ -132,6 +139,8 @@ export async function getStorefrontPreviewData(
     contactEmail: settings?.contactEmail ?? null,
     contactPhone: settings?.contactPhone ?? null,
     addressLine: settings?.addressLine ?? null,
+    calendarBlockHeadline: settings?.calendarBlockHeadline ?? null,
+    calendarBlockBody: settings?.calendarBlockBody ?? null,
     servicesLayout: parseServicesLayout(settings?.servicesLayout),
     services,
     stylists,
@@ -139,11 +148,12 @@ export async function getStorefrontPreviewData(
     plans,
     member: {
       signedIn: Boolean(customerUserId),
+      customerName: customerUserId ? customerName : null,
       subscribedPlanId,
       subscribedPlanName: subscription?.plan.name ?? null,
       accountHref: "/account",
       loginHref: "/account/login",
     },
-    defaultDateYmd: todayYmd(),
+    defaultDateYmd: todayYmd(settings?.timezone),
   };
 }

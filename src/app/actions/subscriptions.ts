@@ -108,22 +108,38 @@ export async function cancelSubscription(
 }
 
 export async function regenerateCalendarFeedToken(): Promise<SubscriptionFormState> {
-  const shop = await getContentCreatorShop();
-  if (!shop) return { error: "Not available." };
+  const ctx = await resolveRequestContext();
+  if (ctx.kind !== "tenant") return { error: "Not available." };
 
   let session;
   try {
-    session = await requireCustomerSession(shop.id);
+    session = await requireCustomerSession(ctx.shop.id);
   } catch {
     return { error: "Sign in required." };
   }
 
-  const sub = await getActiveSubscription(shop.id, session.userId);
-  if (!sub) return { error: "Subscribe to a plan to get a calendar feed." };
-
   try {
-    await prisma.contentSubscription.update({
-      where: { id: sub.id },
+    if (isContentCreatorMerchant(ctx.shop.merchantType)) {
+      const sub = await getActiveSubscription(ctx.shop.id, session.userId);
+      if (sub) {
+        await prisma.contentSubscription.update({
+          where: { id: sub.id },
+          data: { calendarFeedToken: generateCalendarFeedToken() },
+        });
+        revalidatePath("/account");
+        return { ok: true };
+      }
+    }
+
+    const membership = await prisma.shopCustomerMembership.findUnique({
+      where: {
+        shopId_userId: { shopId: ctx.shop.id, userId: session.userId },
+      },
+    });
+    if (!membership) return { error: "Sign in again to get a calendar feed." };
+
+    await prisma.shopCustomerMembership.update({
+      where: { id: membership.id },
       data: { calendarFeedToken: generateCalendarFeedToken() },
     });
     revalidatePath("/account");

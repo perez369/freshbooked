@@ -29,9 +29,17 @@ export function ConsumerBookPanel(props: {
   stylists: Stylist[];
   services: Service[];
   defaultDateYmd: string;
+  defaultClientName?: string;
   preview?: boolean;
 }) {
-  const { shopSlug, stylists, services, defaultDateYmd, preview = false } = props;
+  const {
+    shopSlug,
+    stylists,
+    services,
+    defaultDateYmd,
+    defaultClientName,
+    preview = false,
+  } = props;
   const router = useRouter();
   const [stylistId, setStylistId] = useState(stylists[0]?.id ?? "");
   const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
@@ -106,7 +114,13 @@ export function ConsumerBookPanel(props: {
         <div className="grid gap-3 sm:grid-cols-2">
           <label>
             <span className={labelUpper}>Your name</span>
-            <input name="clientName" required autoComplete="name" className={input} />
+            <input
+              name="clientName"
+              required
+              autoComplete="name"
+              defaultValue={defaultClientName ?? ""}
+              className={input}
+            />
           </label>
           <label>
             <span className={labelUpper}>Phone (optional)</span>

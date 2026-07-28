@@ -12,9 +12,9 @@ function formatPrice(cents: number) {
   });
 }
 
-function formatDateTime(iso: string) {
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, {
+function formatDateTime(iso: string, timeZone: string) {
+  return new Date(iso).toLocaleString("en-US", {
+    timeZone,
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -174,8 +174,9 @@ function SchedulingDashboard(props: {
   stats: DashboardStats;
   shopName: string;
   merchantType: MerchantType;
+  timeZone: string;
 }) {
-  const { stats, shopName, merchantType } = props;
+  const { stats, shopName, merchantType, timeZone } = props;
 
   return (
     <main className={pageMain}>
@@ -244,7 +245,7 @@ function SchedulingDashboard(props: {
                       <span className={badge}>{a.serviceName}</span>
                     </td>
                     <td className="px-3 py-2.5 text-zinc-600 dark:text-zinc-400">{a.stylistName}</td>
-                    <td className="px-3 py-2.5 text-zinc-600 dark:text-zinc-400">{formatDateTime(a.startAt)}</td>
+                    <td className="px-3 py-2.5 text-zinc-600 dark:text-zinc-400">{formatDateTime(a.startAt, timeZone)}</td>
                     <td className="px-3 py-2.5 text-zinc-600 dark:text-zinc-400">{formatPrice(a.priceCents)}</td>
                   </tr>
                 ))}
@@ -292,6 +293,7 @@ export function AdminDashboard(props: {
   contentStats?: ContentCreatorDashboardStats;
   shopName: string;
   merchantType: MerchantType;
+  timeZone: string;
 }) {
   if (isContentCreatorMerchant(props.merchantType)) {
     return (
@@ -315,6 +317,7 @@ export function AdminDashboard(props: {
       stats={props.stats}
       shopName={props.shopName}
       merchantType={props.merchantType}
+      timeZone={props.timeZone}
     />
   );
 }

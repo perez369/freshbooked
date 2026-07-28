@@ -11,6 +11,19 @@ import {
 } from "@/app/actions/appointments";
 import { AppointmentSlotPicker } from "@/components/appointment-slot-picker";
 import {
+  ScheduleCalendar,
+  scheduleNavHref,
+  shiftScheduleDate,
+  weekRangeLabel,
+  type ScheduleViewMode,
+} from "@/components/schedule-calendar";
+import type { ShopHoursDay } from "@/lib/availability";
+import {
+  formatTimeInTimeZone,
+  formatTimeInputInTimeZone,
+  formatYmdInTimeZone,
+} from "@/lib/timezone";
+import {
   btn,
   card,
   cardTitle,
@@ -39,13 +52,6 @@ export type AppointmentRow = {
   service: Service;
 };
 
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 function formatPrice(cents: number) {
   return (cents / 100).toLocaleString(undefined, {
     style: "currency",
@@ -53,28 +59,22 @@ function formatPrice(cents: number) {
   });
 }
 
-function timeInputValue(iso: string) {
-  const d = new Date(iso);
-  const h = String(d.getHours()).padStart(2, "0");
-  const m = String(d.getMinutes()).padStart(2, "0");
-  return `${h}:${m}`;
-}
-
-function ymdFromIso(iso: string) {
-  const d = new Date(iso);
-  const y = d.getFullYear();
-  const mo = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${mo}-${day}`;
-}
+const VIEW_OPTIONS: { id: ScheduleViewMode; label: string }[] = [
+  { id: "week", label: "Week" },
+  { id: "day", label: "Day" },
+  { id: "list", label: "List" },
+];
 
 export function ScheduleApp(props: {
   shopSlug: string;
   shopName: string;
   shopTagline?: string | null;
+  timeZone: string;
   /** Defaults to `/admin` for day navigation */
   dateBasePath?: string;
   dateYmd: string;
+  view: ScheduleViewMode;
+  shopHours: ShopHoursDay[];
   stylists: Stylist[];
   services: Service[];
   appointments: AppointmentRow[];
@@ -84,14 +84,22 @@ export function ScheduleApp(props: {
     shopSlug,
     shopName,
     shopTagline,
+    timeZone,
     dateBasePath,
     dateYmd,
+    view,
+    shopHours,
     stylists,
     services,
     appointments,
   } = props;
+
+  const formatTime = (iso: string) => formatTimeInTimeZone(new Date(iso), timeZone);
+  const timeInputValue = (iso: string) => formatTimeInputInTimeZone(new Date(iso), timeZone);
+  const ymdFromIso = (iso: string) => formatYmdInTimeZone(new Date(iso), timeZone);
   const pathForDates = dateBasePath ?? "/admin";
-  const dateHref = (ymd: string) => `${pathForDates}?date=${ymd}`;
+  const dateHref = (ymd: string, nextView: ScheduleViewMode = view) =>
+    scheduleNavHref(pathForDates, ymd, nextView);
   const [editing, setEditing] = useState<AppointmentRow | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -138,13 +146,15 @@ export function ScheduleApp(props: {
     });
   }, [dateYmd]);
 
-  function shiftDay(delta: number) {
-    const [y, m, d] = dateYmd.split("-").map(Number);
-    const n = new Date(y, m - 1, d + delta);
-    const yy = n.getFullYear();
-    const mm = String(n.getMonth() + 1).padStart(2, "0");
-    const dd = String(n.getDate()).padStart(2, "0");
-    router.push(dateHref(`${yy}-${mm}-${dd}`));
+  const rangeLabel = view === "week" ? weekRangeLabel(dateYmd) : dayLabel;
+
+  const dayAppointments = useMemo(
+    () => appointments.filter((a) => ymdFromIso(a.startAt) === dateYmd),
+    [appointments, dateYmd],
+  );
+
+  function shift(delta: number) {
+    router.push(dateHref(shiftScheduleDate(dateYmd, view, delta)));
   }
 
   function onDelete(id: string) {
@@ -176,8 +186,10 @@ export function ScheduleApp(props: {
     setUpdateError(null);
   }, [editing]);
 
+  const isCalendar = view === "day" || view === "week";
+
   return (
-    <main className={pageMain}>
+    <main className={isCalendar ? pageMain.replace("max-w-6xl", "max-w-7xl") : pageMain}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className={pageTitle}>Staff schedule</h1>
@@ -190,7 +202,27 @@ export function ScheduleApp(props: {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => shiftDay(-1)} className={btn}>
+          <div
+            className="flex rounded-lg border border-zinc-300 p-0.5 dark:border-zinc-700"
+            role="group"
+            aria-label="Schedule view"
+          >
+            {VIEW_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => router.push(dateHref(dateYmd, opt.id))}
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                  view === opt.id
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => shift(-1)} className={btn}>
             Previous
           </button>
           <input
@@ -199,82 +231,113 @@ export function ScheduleApp(props: {
             onChange={(e) => router.push(dateHref(e.target.value))}
             className={input}
           />
-          <button type="button" onClick={() => shiftDay(1)} className={btn}>
+          <button type="button" onClick={() => shift(1)} className={btn}>
             Next
           </button>
         </div>
       </div>
 
-      <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">{dayLabel}</p>
+      <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">{rangeLabel}</p>
 
-      <div className="grid gap-10 lg:grid-cols-5">
-        <section className="lg:col-span-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className={cardTitle}>Appointments</h2>
-            <span className="text-sm text-zinc-500 dark:text-zinc-400">
-              {appointments.length} today
-            </span>
-          </div>
-
-          {appointments.length === 0 ? (
-            <div className="mt-6 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-14 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:bg-zinc-950/50 dark:text-zinc-400">
-              No appointments yet for this day. Add one on the right.
-            </div>
+      <div className={`grid gap-10 ${isCalendar ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
+        <section className={isCalendar ? "lg:col-span-3" : "lg:col-span-3"}>
+          {isCalendar ? (
+            <>
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className={cardTitle}>Calendar</h2>
+                <span className="text-sm text-zinc-500 dark:text-zinc-400">
+                  {view === "week"
+                    ? `${appointments.length} this week`
+                    : `${dayAppointments.length} today`}
+                </span>
+              </div>
+              {stylists.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-14 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:bg-zinc-950/50 dark:text-zinc-400">
+                  Add staff members to see them on the calendar.
+                </div>
+              ) : (
+                <ScheduleCalendar
+                  view={view}
+                  dateYmd={dateYmd}
+                  timeZone={timeZone}
+                  stylists={stylists}
+                  shopHours={shopHours}
+                  appointments={appointments}
+                  onSelectAppointment={(a) => {
+                    setUpdateError(null);
+                    setEditing(a);
+                  }}
+                  onSelectDay={(ymd) => router.push(dateHref(ymd, "day"))}
+                />
+              )}
+            </>
           ) : (
-            <ul className="mt-6 space-y-3">
-              {appointments.map((a) => (
-                <li
-                  key={a.id}
-                  className={card}
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                        {formatTime(a.startAt)}
-                        <span className="font-normal"> · {a.service.durationMinutes} min</span>
-                      </p>
-                      <p className="mt-1 text-base font-semibold text-zinc-900 dark:text-zinc-50">
-                        {a.clientName}
-                      </p>
-                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                        {a.stylist.name} · {a.service.name} ({formatPrice(a.service.priceCents)})
-                      </p>
-                      {a.phone ? (
-                        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{a.phone}</p>
-                      ) : null}
-                      {a.notes ? (
-                        <p className="mt-2 rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300">
-                          {a.notes}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="flex shrink-0 gap-2 sm:flex-col">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUpdateError(null);
-                          setEditing(a);
-                        }}
-                        className={btn}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPendingDelete(a.id)}
-                        className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/50"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className={cardTitle}>Appointments</h2>
+                <span className="text-sm text-zinc-500 dark:text-zinc-400">
+                  {dayAppointments.length} today
+                </span>
+              </div>
+
+              {dayAppointments.length === 0 ? (
+                <div className="mt-6 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-14 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:bg-zinc-950/50 dark:text-zinc-400">
+                  No appointments yet for this day. Add one on the right.
+                </div>
+              ) : (
+                <ul className="mt-6 space-y-3">
+                  {dayAppointments.map((a) => (
+                    <li key={a.id} className={card}>
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                            {formatTime(a.startAt)}
+                            <span className="font-normal"> · {a.service.durationMinutes} min</span>
+                          </p>
+                          <p className="mt-1 text-base font-semibold text-zinc-900 dark:text-zinc-50">
+                            {a.clientName}
+                          </p>
+                          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                            {a.stylist.name} · {a.service.name} ({formatPrice(a.service.priceCents)})
+                          </p>
+                          {a.phone ? (
+                            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{a.phone}</p>
+                          ) : null}
+                          {a.notes ? (
+                            <p className="mt-2 rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300">
+                              {a.notes}
+                            </p>
+                          ) : null}
+                        </div>
+                        <div className="flex shrink-0 gap-2 sm:flex-col">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUpdateError(null);
+                              setEditing(a);
+                            }}
+                            className={btn}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingDelete(a.id)}
+                            className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/50"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </section>
 
-        <section className="lg:col-span-2">
+        <section className={isCalendar ? "lg:col-span-1" : "lg:col-span-2"}>
           <div className="sticky top-8 space-y-8">
             <div className={card}>
               <h2 className={cardTitle}>Walk-in</h2>
@@ -453,9 +516,21 @@ export function ScheduleApp(props: {
               {updateError ? (
                 <p className="text-sm text-red-600 dark:text-red-400">{updateError}</p>
               ) : null}
-              <button type="submit" disabled={updateLoading || !editTime} className={btn}>
-                {updateLoading ? "Saving…" : "Save changes"}
-              </button>
+              <div className="flex gap-2">
+                <button type="submit" disabled={updateLoading || !editTime} className={btn}>
+                  {updateLoading ? "Saving…" : "Save changes"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingDelete(editing.id);
+                    setEditing(null);
+                  }}
+                  className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/50"
+                >
+                  Delete
+                </button>
+              </div>
             </form>
           </div>
         </div>

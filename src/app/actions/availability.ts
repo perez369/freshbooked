@@ -118,8 +118,13 @@ export async function getAvailableAppointmentSlots(params: {
 }): Promise<AvailableSlotsResult> {
   const { shopSlug, stylistId, serviceId, dateYmd, excludeAppointmentId } = params;
 
-  const shop = await prisma.shop.findUnique({ where: { slug: shopSlug }, select: { id: true } });
+  const shop = await prisma.shop.findUnique({
+    where: { slug: shopSlug },
+    select: { id: true, timezone: true },
+  });
   if (!shop) return { slots: [], error: "Shop not found." };
+
+  const timeZone = shop.timezone;
 
   const [service, stylist, shopHours, appointments] = await Promise.all([
     prisma.service.findFirst({
@@ -131,7 +136,13 @@ export async function getAvailableAppointmentSlots(params: {
       select: { id: true },
     }),
     getShopAvailability(shop.id),
-    getStylistAppointmentsForDay(shop.id, stylistId, dateYmd, excludeAppointmentId),
+    getStylistAppointmentsForDay(
+      shop.id,
+      stylistId,
+      dateYmd,
+      excludeAppointmentId,
+      timeZone,
+    ),
   ]);
 
   if (!service || !stylist) return { slots: [], error: "Invalid stylist or service." };
@@ -140,6 +151,7 @@ export async function getAvailableAppointmentSlots(params: {
     dateYmd,
     serviceDurationMinutes: service.durationMinutes,
     shopHours,
+    timeZone,
     existingAppointments: appointments.map((apt) => ({
       startAt: apt.startAt,
       durationMinutes: apt.service.durationMinutes,
@@ -159,10 +171,13 @@ export async function assertAppointmentSlotAvailable(params: {
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const { shopId, stylistId, serviceId, dateYmd, time, excludeAppointmentId } = params;
 
-  const shop = await prisma.shop.findUnique({ where: { id: shopId }, select: { slug: true } });
+  const shop = await prisma.shop.findUnique({
+    where: { id: shopId },
+    select: { slug: true, timezone: true },
+  });
   if (!shop) return { ok: false, error: "Shop not found." };
 
-  const startAt = dateFromYmdTime(dateYmd, time);
+  const startAt = dateFromYmdTime(dateYmd, time, shop.timezone);
   if (!startAt) return { ok: false, error: "Invalid date or time." };
 
   const { slots, error } = await getAvailableAppointmentSlots({
@@ -189,6 +204,7 @@ export async function assertAppointmentSlotAvailable(params: {
     stylistId,
     dateYmd,
     excludeAppointmentId,
+    shop.timezone,
   );
   const conflict = dayAppointments.some((apt) =>
     appointmentsOverlap(startAt, service.durationMinutes, apt.startAt, apt.service.durationMinutes),

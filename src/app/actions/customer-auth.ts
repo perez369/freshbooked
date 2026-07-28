@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import {
   clearCustomerSession,
   createCustomerSession,
+  ensureShopCustomerMembership,
+  getCustomerSession,
   upsertCustomerUser,
 } from "@/lib/customer-auth";
 import {
@@ -14,8 +16,8 @@ import {
   storeLoginCode,
   verifyLoginCode,
 } from "@/lib/platform-auth";
-import { isContentCreatorMerchant } from "@/lib/merchant-types";
 import { isValidEmail } from "@/lib/email-utils";
+import { prisma } from "@/lib/prisma";
 import { requireTenantContext } from "@/lib/request-context";
 
 export type CustomerAuthFormState = {
@@ -36,9 +38,6 @@ export async function requestCustomerLoginCode(
   formData: FormData,
 ): Promise<CustomerAuthFormState> {
   const ctx = await requireTenantContext();
-  if (!isContentCreatorMerchant(ctx.shop.merchantType)) {
-    return { error: "Member login is only available for content creators." };
-  }
 
   const email = String(formData.get("email") ?? "").trim();
   if (!email) return { error: "Email is required." };
@@ -65,13 +64,9 @@ export async function verifyCustomerLoginCodeAction(
   formData: FormData,
 ): Promise<CustomerAuthFormState> {
   const ctx = await requireTenantContext();
-  if (!isContentCreatorMerchant(ctx.shop.merchantType)) {
-    return { error: "Member login is only available for content creators." };
-  }
 
   const email = String(formData.get("email") ?? "").trim();
   const code = String(formData.get("code") ?? "").trim();
-  const name = String(formData.get("name") ?? "").trim();
 
   if (!email || !code) return { error: "Email and code are required." };
 
@@ -80,10 +75,48 @@ export async function verifyCustomerLoginCodeAction(
     return { error: "Invalid or expired code.", step: "code", email: normalizeEmail(email) };
   }
 
-  const user = await upsertCustomerUser(email, name || undefined);
+  const user = await upsertCustomerUser(email);
+  await ensureShopCustomerMembership(ctx.shop.id, user.id);
   await createCustomerSession(user.id, ctx.shop.id, user.email, user.name);
   revalidateCustomerPaths();
+  const next = String(formData.get("next") ?? "").trim();
+  if (next.startsWith("/") && !next.startsWith("//")) {
+    redirect(next);
+  }
   redirect("/account");
+}
+
+export type CustomerProfileFormState = {
+  error?: string;
+  ok?: boolean;
+};
+
+export async function updateCustomerProfile(
+  _prev: CustomerProfileFormState,
+  formData: FormData,
+): Promise<CustomerProfileFormState> {
+  const ctx = await requireTenantContext();
+  const session = await getCustomerSession();
+  if (!session || session.shopId !== ctx.shop.id) {
+    return { error: "Sign in required." };
+  }
+
+  const name = String(formData.get("name") ?? "").trim();
+  if (!name) return { error: "Name is required." };
+  if (name.length > 80) return { error: "Name is too long." };
+
+  try {
+    const user = await prisma.user.update({
+      where: { id: session.userId },
+      data: { name },
+      select: { id: true, email: true, name: true },
+    });
+    await createCustomerSession(user.id, ctx.shop.id, user.email, user.name);
+    revalidateCustomerPaths();
+    return { ok: true };
+  } catch {
+    return { error: "Could not save your profile." };
+  }
 }
 
 export async function signOutCustomer() {

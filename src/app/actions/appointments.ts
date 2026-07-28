@@ -4,6 +4,10 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { assertAppointmentSlotAvailable } from "@/app/actions/availability";
 import { dateFromYmdTime } from "@/lib/availability";
+import {
+  ensureShopCustomerMembership,
+  getCustomerSession,
+} from "@/lib/customer-auth";
 import { requireOwnerSession } from "@/lib/owner-auth";
 import { prisma } from "@/lib/prisma";
 
@@ -68,16 +72,24 @@ export async function createAppointment(
   });
   if (!slotCheck.ok) return { error: slotCheck.error };
 
-  const startAt = dateFromYmdTime(date, time);
+  const startAt = dateFromYmdTime(date, time, shop.timezone);
   if (!startAt) return { error: "Invalid date or time." };
 
   const manageToken = randomBytes(16).toString("hex");
+
+  const customerSession = await getCustomerSession();
+  const customerUserId =
+    customerSession?.shopId === shop.id ? customerSession.userId : null;
+  if (customerUserId) {
+    await ensureShopCustomerMembership(shop.id, customerUserId);
+  }
 
   try {
     const created = await prisma.appointment.create({
       data: {
         shopId: shop.id,
         manageToken,
+        customerUserId,
         clientName,
         phone,
         notes,
@@ -89,6 +101,7 @@ export async function createAppointment(
     });
     revalidatePath("/");
     revalidatePath("/admin");
+    revalidatePath("/account");
     return {
       ok: true,
       managePath: `/manage/${created.manageToken}`,
@@ -149,7 +162,7 @@ export async function updateAppointment(
   });
   if (!slotCheck.ok) return { error: slotCheck.error };
 
-  const startAt = dateFromYmdTime(date, time);
+  const startAt = dateFromYmdTime(date, time, shop.timezone);
   if (!startAt) return { error: "Invalid date or time." };
 
   try {
@@ -209,7 +222,11 @@ export async function updateAppointmentByToken(
 
   const existing = await prisma.appointment.findUnique({
     where: { manageToken: token },
-    select: { id: true, shopId: true, shop: { select: { slug: true } } },
+    select: {
+      id: true,
+      shopId: true,
+      shop: { select: { slug: true, timezone: true } },
+    },
   });
   if (!existing) return { error: "We couldn't find that reservation." };
 
@@ -230,7 +247,7 @@ export async function updateAppointmentByToken(
   });
   if (!slotCheck.ok) return { error: slotCheck.error };
 
-  const startAt = dateFromYmdTime(date, time);
+  const startAt = dateFromYmdTime(date, time, existing.shop.timezone);
   if (!startAt) return { error: "Invalid date or time." };
 
   try {

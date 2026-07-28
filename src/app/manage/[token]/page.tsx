@@ -28,6 +28,7 @@ export default async function ManageBookingPage({ params }: Props) {
       manageToken={token}
       shopSlug={ctx.shop.slug}
       shopName={ctx.shop.name}
+      timeZone={ctx.shop.timezone}
       clientName={appointment.clientName}
       phone={appointment.phone}
       notes={appointment.notes}

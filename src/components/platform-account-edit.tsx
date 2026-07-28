@@ -24,6 +24,10 @@ import {
   pageTitle,
 } from "@/lib/ui-classes";
 
+function isManagedStoreHost(hostname: string) {
+  return hostname.toLowerCase().endsWith(".store.freshbooked.com");
+}
+
 export function PlatformAccountEdit(props: { account: PlatformAccountSummary }) {
   const { account } = props;
 
@@ -54,7 +58,10 @@ export function PlatformAccountEdit(props: { account: PlatformAccountSummary }) 
 
       <section className={card}>
         <h2 className={cardTitle}>Business details</h2>
-        <p className={cardText}>Name, account id, and tagline shown on the booking site.</p>
+        <p className={cardText}>
+          Name, account id, and tagline. Changing the account id updates{" "}
+          <span className="font-mono text-xs">{account.slug}.store.freshbooked.com</span>.
+        </p>
         <form action={accountAction} className="mt-3 grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="shopId" value={account.id} />
           <label className="sm:col-span-2">
@@ -127,38 +134,59 @@ export function PlatformAccountEdit(props: { account: PlatformAccountSummary }) 
       <section className={card}>
         <h2 className={cardTitle}>Domains</h2>
         <p className={cardText}>
-          Custom domains that route to this shop&apos;s booking experience.
+          The store subdomain is provisioned automatically. Custom domains (for example{" "}
+          <span className="font-mono text-xs">luna1tutoring.com</span>) are registered on
+          Vercel and need DNS at the merchant&apos;s registrar.
         </p>
 
         {account.domains.length === 0 ? (
           <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">No domains attached.</p>
         ) : (
           <ul className="mt-3 space-y-2">
-            {account.domains.map((d) => (
-              <li
-                key={d.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800"
-              >
-                <span className="font-mono text-sm text-zinc-800 dark:text-zinc-200">
-                  {d.hostname}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => removeDomain(d.id)}
-                  className="text-sm text-red-600 hover:underline dark:text-red-400"
+            {account.domains.map((d) => {
+              const managed = isManagedStoreHost(d.hostname);
+              return (
+                <li
+                  key={d.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800"
                 >
-                  Remove
-                </button>
-              </li>
-            ))}
+                  <div className="min-w-0">
+                    <a
+                      href={`https://${d.hostname}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-sm text-zinc-800 underline-offset-2 hover:underline dark:text-zinc-200"
+                    >
+                      {d.hostname}
+                    </a>
+                    {managed ? (
+                      <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                        Default store subdomain
+                      </p>
+                    ) : null}
+                  </div>
+                  {managed ? (
+                    <span className="shrink-0 text-xs text-zinc-400">Required</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => removeDomain(d.id)}
+                      className="text-sm text-red-600 hover:underline dark:text-red-400"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
 
         <form action={domainAction} className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end">
           <input type="hidden" name="shopId" value={account.id} />
           <label className="min-w-[12rem] flex-1">
-            <span className={labelUpper}>Add domain</span>
-            <input name="domain" required className={input} placeholder="book.example.com" />
+            <span className={labelUpper}>Add custom domain</span>
+            <input name="domain" required className={input} placeholder="luna1tutoring.com" />
           </label>
           <button type="submit" disabled={domainPending} className={btn}>
             Add domain

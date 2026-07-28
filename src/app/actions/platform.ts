@@ -5,6 +5,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isValidEmail } from "@/lib/email-utils";
 import {
+  defaultTenantHostname,
+  isManagedTenantHostname,
   isValidCustomHostname,
   normalizeHostname,
   slugify,
@@ -13,6 +15,26 @@ import { normalizeEmail } from "@/lib/platform-auth";
 import { requirePlatformSession } from "@/lib/platform-auth";
 import { parseMerchantType } from "@/lib/merchant-types";
 import { ensureDefaultStorefrontLayout } from "@/lib/storefront-layout-db";
+import {
+  addProjectDomain,
+  isVercelDomainsConfigured,
+  removeProjectDomain,
+} from "@/lib/vercel-domains";
+
+async function provisionCustomDomainOnVercel(hostname: string): Promise<string | null> {
+  if (!isVercelDomainsConfigured()) return null;
+  const result = await addProjectDomain(hostname);
+  if (result.ok) return null;
+  if (result.status === 400 || result.status === 409) return null;
+  return result.error;
+}
+
+async function deprovisionCustomDomainOnVercel(hostname: string): Promise<string | null> {
+  if (!isVercelDomainsConfigured()) return null;
+  const result = await removeProjectDomain(hostname);
+  if (result.ok || result.status === 404) return null;
+  return result.error;
+}
 
 export type PlatformFormState = {
   error?: string;
@@ -85,21 +107,37 @@ export async function createAccount(
   const slug = slugify(slugInput || name);
   if (!slug) return { error: "Could not generate a valid account id." };
 
-  let hostname: string | null = null;
-  if (domainRaw) {
+  const defaultHostname = defaultTenantHostname(slug);
+  const customHostname = domainRaw ? normalizeHostname(domainRaw) : null;
+
+  if (customHostname) {
     if (!isValidCustomHostname(domainRaw)) {
       return {
         error:
-          "Enter a valid domain (e.g. book.yourshop.com). It cannot match the platform host.",
+          "Enter a valid domain (e.g. luna1tutoring.com). It cannot match the platform host.",
       };
     }
-    hostname = normalizeHostname(domainRaw);
-    const taken = await prisma.shopDomain.findUnique({ where: { hostname } });
-    if (taken) return { error: "That domain is already connected to another account." };
+    if (customHostname === defaultHostname) {
+      // Already covered by the managed store subdomain — ignore duplicate.
+    } else {
+      const taken = await prisma.shopDomain.findUnique({
+        where: { hostname: customHostname },
+      });
+      if (taken) {
+        return { error: "That domain is already connected to another account." };
+      }
+    }
   }
 
   const existingSlug = await prisma.shop.findUnique({ where: { slug } });
   if (existingSlug) return { error: "That account id is already in use." };
+
+  const defaultTaken = await prisma.shopDomain.findUnique({
+    where: { hostname: defaultHostname },
+  });
+  if (defaultTaken) {
+    return { error: "That account id is already in use." };
+  }
 
   try {
     let createdShopId = "";
@@ -119,14 +157,30 @@ export async function createAccount(
 
       createdShopId = shop.id;
 
-      if (hostname) {
+      await tx.shopDomain.create({
+        data: { shopId: shop.id, hostname: defaultHostname },
+      });
+
+      if (customHostname && customHostname !== defaultHostname) {
         await tx.shopDomain.create({
-          data: { shopId: shop.id, hostname },
+          data: { shopId: shop.id, hostname: customHostname },
         });
       }
     });
 
     await ensureDefaultStorefrontLayout(createdShopId);
+
+    if (customHostname && customHostname !== defaultHostname) {
+      const vercelError = await provisionCustomDomainOnVercel(customHostname);
+      if (vercelError) {
+        await prisma.shopDomain.deleteMany({
+          where: { shopId: createdShopId, hostname: customHostname },
+        });
+        return {
+          error: `Account created, but custom domain failed: ${vercelError}`,
+        };
+      }
+    }
 
     revalidatePath("/");
     return { ok: true };
@@ -165,14 +219,45 @@ export async function updateAccount(
   }
 
   try {
-    await prisma.shop.update({
-      where: { id: shopId },
-      data: { name, slug, tagline, merchantType },
+    await prisma.$transaction(async (tx) => {
+      await tx.shop.update({
+        where: { id: shopId },
+        data: { name, slug, tagline, merchantType },
+      });
+
+      if (slug !== shop.slug) {
+        const oldDefault = defaultTenantHostname(shop.slug);
+        const newDefault = defaultTenantHostname(slug);
+
+        const conflict = await tx.shopDomain.findUnique({
+          where: { hostname: newDefault },
+        });
+        if (conflict && conflict.shopId !== shopId) {
+          throw new Error("DEFAULT_HOST_TAKEN");
+        }
+
+        const existingDefault = await tx.shopDomain.findUnique({
+          where: { hostname: oldDefault },
+        });
+        if (existingDefault?.shopId === shopId) {
+          await tx.shopDomain.update({
+            where: { id: existingDefault.id },
+            data: { hostname: newDefault },
+          });
+        } else if (!conflict) {
+          await tx.shopDomain.create({
+            data: { shopId, hostname: newDefault },
+          });
+        }
+      }
     });
     revalidatePath("/");
     revalidatePath(`/accounts/${shopId}/edit`);
     return { ok: true };
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && e.message === "DEFAULT_HOST_TAKEN") {
+      return { error: "That account id is already in use." };
+    }
     return { error: "Could not update account." };
   }
 }
@@ -229,15 +314,22 @@ export async function addDomainToAccount(
 
   if (!shopId || !domainRaw) return { error: "Account and domain are required." };
   if (!isValidCustomHostname(domainRaw)) {
-    return { error: "Enter a valid domain (e.g. book.yourshop.com)." };
+    return { error: "Enter a valid domain (e.g. luna1tutoring.com)." };
   }
 
   const hostname = normalizeHostname(domainRaw);
+  if (isManagedTenantHostname(hostname)) {
+    return { error: "That host is reserved for FreshBooked store subdomains." };
+  }
+
   const shop = await prisma.shop.findUnique({ where: { id: shopId } });
   if (!shop) return { error: "Account not found." };
 
   const taken = await prisma.shopDomain.findUnique({ where: { hostname } });
   if (taken) return { error: "That domain is already in use." };
+
+  const vercelError = await provisionCustomDomainOnVercel(hostname);
+  if (vercelError) return { error: vercelError };
 
   try {
     await prisma.shopDomain.create({ data: { shopId, hostname } });
@@ -245,6 +337,7 @@ export async function addDomainToAccount(
     revalidatePath(`/accounts/${shopId}/edit`);
     return { ok: true };
   } catch {
+    await deprovisionCustomDomainOnVercel(hostname);
     return { error: "Could not add domain." };
   }
 }
@@ -253,6 +346,14 @@ export async function removeDomain(domainId: string) {
   if (!(await assertPlatformAdmin())) return;
   const domain = await prisma.shopDomain.findUnique({ where: { id: domainId } });
   if (!domain) return;
+  // Managed `{slug}.store.freshbooked.com` hosts stay attached to the account.
+  if (isManagedTenantHostname(domain.hostname)) return;
+
+  const vercelError = await deprovisionCustomDomainOnVercel(domain.hostname);
+  if (vercelError) {
+    console.error("[FreshBooked] Failed to remove domain from Vercel:", vercelError);
+  }
+
   await prisma.shopDomain.delete({ where: { id: domainId } });
   revalidatePath("/");
   revalidatePath(`/accounts/${domain.shopId}/edit`);

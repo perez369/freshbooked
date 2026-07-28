@@ -16,7 +16,7 @@ export default async function BookPage() {
       shopSlug={ctx.shop.slug}
       stylists={stylists}
       services={services}
-      defaultDateYmd={todayYmd()}
+      defaultDateYmd={todayYmd(ctx.shop.timezone)}
     />
   );
 }

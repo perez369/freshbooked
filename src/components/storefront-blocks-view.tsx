@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ConsumerBookPanel } from "@/components/consumer-book-panel";
 import { ConsumerBookWizard } from "@/components/consumer-book-wizard";
+import { StorefrontCalendarSubscribeBlock } from "@/components/storefront-calendar-subscribe-block";
 import { StorefrontPlansBlock } from "@/components/storefront-plans-block";
 import { StorefrontServicesBlock } from "@/components/storefront-services-block";
 import { StorefrontTeamBlock } from "@/components/storefront-team-block";
@@ -59,7 +60,7 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
 
   return (
     <main className={className} style={accentStyle}>
-      {!preview && data.plans.length > 0 ? (
+      {!preview ? (
         <div className="flex justify-end">
           {data.member.signedIn ? (
             <Link href={data.member.accountHref} className={navLink}>
@@ -136,6 +137,7 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
                 stylists={data.stylists}
                 services={data.services}
                 defaultDateYmd={data.defaultDateYmd}
+                defaultClientName={data.member.customerName ?? undefined}
                 preview={preview}
               />,
             );
@@ -161,6 +163,7 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
                 stylists={data.stylists}
                 services={data.services}
                 defaultDateYmd={data.defaultDateYmd}
+                defaultClientName={data.member.customerName ?? undefined}
                 preview={preview}
               />,
             );
@@ -241,6 +244,19 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
                 key={block.id}
                 plans={data.plans}
                 member={data.member}
+                preview={preview}
+              />,
+            );
+          case "calendar_subscribe":
+            return blockShell(
+              block.id,
+              highlightedBlockId,
+              <StorefrontCalendarSubscribeBlock
+                key={block.id}
+                headline={data.calendarBlockHeadline}
+                body={data.calendarBlockBody}
+                signedIn={data.member.signedIn}
+                loginHref={data.member.loginHref}
                 preview={preview}
               />,
             );

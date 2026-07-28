@@ -9,7 +9,7 @@ export default async function AdminPage() {
   const { ctx } = await requireTenantAdminPage();
 
   const [stats, contentStats] = await Promise.all([
-    getShopDashboardStats(ctx.shop.id, todayYmd()),
+    getShopDashboardStats(ctx.shop.id, todayYmd(ctx.shop.timezone), ctx.shop.timezone),
     isContentCreatorMerchant(ctx.shop.merchantType)
       ? getContentCreatorDashboardStats(ctx.shop.id)
       : Promise.resolve(undefined),
@@ -21,6 +21,7 @@ export default async function AdminPage() {
       contentStats={contentStats}
       shopName={ctx.shop.name}
       merchantType={ctx.shop.merchantType}
+      timeZone={ctx.shop.timezone}
     />
   );
 }

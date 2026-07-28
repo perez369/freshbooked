@@ -86,7 +86,6 @@ export async function getCustomerSession(): Promise<CustomerSession | null> {
     const userId = payload.userId;
     const shopId = payload.shopId;
     const email = payload.email;
-    const name = payload.name;
     if (
       typeof userId !== "string" ||
       typeof shopId !== "string" ||
@@ -104,8 +103,8 @@ export async function getCustomerSession(): Promise<CustomerSession | null> {
     return {
       userId,
       shopId,
-      email: normalizeEmail(email),
-      name: typeof name === "string" ? name : user.name,
+      email: normalizeEmail(user.email),
+      name: user.name,
     };
   } catch {
     return null;
@@ -135,5 +134,27 @@ export async function getActiveSubscription(shopId: string, userId: string) {
         },
       },
     },
+  });
+}
+
+/** Ensure a per-shop customer membership (and calendar feed token) exists. */
+export async function ensureShopCustomerMembership(shopId: string, userId: string) {
+  const existing = await prisma.shopCustomerMembership.findUnique({
+    where: { shopId_userId: { shopId, userId } },
+  });
+  if (existing) return existing;
+
+  return prisma.shopCustomerMembership.create({
+    data: {
+      shopId,
+      userId,
+      calendarFeedToken: generateCalendarFeedToken(),
+    },
+  });
+}
+
+export async function getShopCustomerMembership(shopId: string, userId: string) {
+  return prisma.shopCustomerMembership.findUnique({
+    where: { shopId_userId: { shopId, userId } },
   });
 }

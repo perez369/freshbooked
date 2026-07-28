@@ -31,7 +31,8 @@ export function AdminAvailabilityPage(props: { hours: ShopHoursDay[] }) {
       <div>
         <h1 className={pageTitle}>Availability</h1>
         <p className={pageSubtitle}>
-          Set the hours customers can book. Appointments outside these hours won&apos;t be offered.
+          Set the hours customers can book (in your business timezone under Settings → General).
+          Appointments outside these hours won&apos;t be offered.
         </p>
       </div>
 

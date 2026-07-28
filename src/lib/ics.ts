@@ -33,8 +33,10 @@ export type IcsEvent = {
 export function buildIcsCalendar(params: {
   calendarName: string;
   events: IcsEvent[];
+  /** How often clients should refresh (iCal DURATION). Default hourly. */
+  refreshInterval?: string;
 }): string {
-  const { calendarName, events } = params;
+  const { calendarName, events, refreshInterval = "PT1H" } = params;
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -42,6 +44,9 @@ export function buildIcsCalendar(params: {
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
+    // RFC 7986 — many clients default to ~weekly without this
+    `REFRESH-INTERVAL;VALUE=DURATION:${refreshInterval}`,
+    `X-PUBLISHED-TTL:${refreshInterval}`,
   ];
 
   for (const event of events) {

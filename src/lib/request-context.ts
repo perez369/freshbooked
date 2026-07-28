@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { isPlatformHost } from "@/lib/platform-host";
 import type { MerchantType } from "@/lib/merchant-types";
 import { getShopByHostname } from "@/lib/schedule-queries";
+import { normalizeShopTimeZone } from "@/lib/timezone";
 
 export type PlatformContext = { kind: "platform" };
 
@@ -13,6 +14,7 @@ export type TenantContext = {
     slug: string;
     tagline: string | null;
     merchantType: MerchantType;
+    timezone: string;
   };
 };
 
@@ -44,6 +46,7 @@ export async function resolveRequestContext(): Promise<RequestContext> {
       slug: shop.slug,
       tagline: shop.tagline,
       merchantType: shop.merchantType,
+      timezone: normalizeShopTimeZone(shop.timezone),
     },
   };
 }

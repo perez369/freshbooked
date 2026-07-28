@@ -8,6 +8,7 @@ export const STOREFRONT_BLOCK_TYPES = [
   "contact",
   "content",
   "plans",
+  "calendar_subscribe",
 ] as const;
 
 export type StorefrontBlockType = (typeof STOREFRONT_BLOCK_TYPES)[number];
@@ -20,6 +21,7 @@ export const BUILTIN_STOREFRONT_BLOCKS: StorefrontBlockType[] = [
   "booking",
   "booking_wizard",
   "contact",
+  "calendar_subscribe",
 ];
 
 /** Built-in sections for content creator storefronts (no booking). */
@@ -28,6 +30,7 @@ export const CONTENT_CREATOR_BUILTIN_BLOCKS: StorefrontBlockType[] = [
   "about",
   "plans",
   "contact",
+  "calendar_subscribe",
 ];
 
 export const DEFAULT_STOREFRONT_LAYOUT: StorefrontBlockType[] = [
@@ -56,6 +59,7 @@ export const STOREFRONT_BLOCK_LABELS: Record<StorefrontBlockType, string> = {
   contact: "Contact info",
   content: "Custom content",
   plans: "Membership plans",
+  calendar_subscribe: "Calendar subscribe",
 };
 
 export const STOREFRONT_BLOCK_DESCRIPTIONS: Record<StorefrontBlockType, string> = {
@@ -68,6 +72,7 @@ export const STOREFRONT_BLOCK_DESCRIPTIONS: Record<StorefrontBlockType, string> 
   contact: "Email, phone, and address from storefront settings.",
   content: "A custom text section you created in Content.",
   plans: "Subscription tiers, pricing, and what's included.",
+  calendar_subscribe: "Invite members to add your calendar (opens the follow page).",
 };
 
 export function isStorefrontBlockType(value: string): value is StorefrontBlockType {

@@ -30,6 +30,7 @@ model User {
   ownedShops       Shop[]
   customerVisits   Appointment[]        @relation("CustomerAppointments")
   subscriptions    ContentSubscription[]
+  memberships      ShopCustomerMembership[]
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
 }
@@ -49,6 +50,14 @@ model Shop {
   contactEmail  String?
   contactPhone  String?
   addressLine   String?
+  /** Storefront “subscribe to calendar” block copy */
+  calendarBlockHeadline String?
+  calendarBlockBody     String?
+  /** Dedicated /calendar follow page copy */
+  calendarPageHeadline  String?
+  calendarPageBody      String?
+  /** IANA timezone for wall-clock booking hours (e.g. America/New_York). */
+  timezone      String             @default("America/New_York")
   servicesLayout ServicesLayout @default(LIST)
   availability  ShopAvailability[]
   domains       ShopDomain[]
@@ -59,6 +68,7 @@ model Shop {
   contentPlans  ContentPlan[]
   subscriptions ContentSubscription[]
   calendarEvents CalendarEvent[]
+  customerMemberships ShopCustomerMembership[]
   storefrontBlocks ShopStorefrontBlock[]
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
@@ -84,6 +94,21 @@ model ContentPlan {
   updatedAt     DateTime             @updatedAt
 
   @@index([shopId, sortOrder])
+}
+
+/** Per-shop customer account — calendar feed of appointments (and member identity). */
+model ShopCustomerMembership {
+  id                String   @id @default(cuid())
+  shopId            String
+  shop              Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  calendarFeedToken String   @unique
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([shopId, userId])
+  @@index([userId])
 }
 
 /** Customer membership for a content creator plan. */

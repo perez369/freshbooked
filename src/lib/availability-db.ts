@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_SHOP_HOURS, type ShopHoursDay } from "@/lib/availability";
+import { boundsForYmd } from "@/lib/date-bounds";
 
 export async function ensureDefaultShopAvailability(shopId: string) {
   const count = await prisma.shopAvailability.count({ where: { shopId } });
@@ -35,10 +36,9 @@ export async function getStylistAppointmentsForDay(
   stylistId: string,
   dateYmd: string,
   excludeAppointmentId?: string,
+  timeZone?: string,
 ) {
-  const [y, mo, d] = dateYmd.split("-").map(Number);
-  const start = new Date(y, mo - 1, d, 0, 0, 0, 0);
-  const end = new Date(y, mo - 1, d, 23, 59, 59, 999);
+  const { start, end } = boundsForYmd(dateYmd, timeZone);
 
   return prisma.appointment.findMany({
     where: {

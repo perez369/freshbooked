@@ -6,6 +6,7 @@ import {
   verifyCustomerLoginCodeAction,
   type CustomerAuthFormState,
 } from "@/app/actions/customer-auth";
+import { isContentCreatorMerchant, type MerchantType } from "@/lib/merchant-types";
 import {
   btn,
   card,
@@ -18,7 +19,16 @@ import {
   pageTitle,
 } from "@/lib/ui-classes";
 
-export function CustomerLoginForm(props: { shopName: string }) {
+export function CustomerLoginForm(props: {
+  shopName: string;
+  merchantType: MerchantType;
+  nextPath?: string;
+}) {
+  const isCreator = isContentCreatorMerchant(props.merchantType);
+  const nextPath =
+    props.nextPath && props.nextPath.startsWith("/") && !props.nextPath.startsWith("//")
+      ? props.nextPath
+      : "";
   const [requestState, requestAction, requestPending] = useActionState(
     requestCustomerLoginCode,
     {} as CustomerAuthFormState,
@@ -40,7 +50,9 @@ export function CustomerLoginForm(props: { shopName: string }) {
       <div>
         <h1 className={pageTitle}>Member sign in</h1>
         <p className={pageSubtitle}>
-          Sign in to {props.shopName} to access your subscribed content and calendar feed.
+          {isCreator
+            ? `Sign in to ${props.shopName} to access your subscribed content and calendar feed.`
+            : `Sign in to ${props.shopName} to see your appointments and subscribe to your calendar feed.`}
         </p>
       </div>
 
@@ -80,10 +92,7 @@ export function CustomerLoginForm(props: { shopName: string }) {
             </p>
             <form action={verifyAction} className="mt-3 space-y-3">
               <input type="hidden" name="email" value={emailForCode} />
-              <label>
-                <span className={labelUpper}>Your name (optional)</span>
-                <input name="name" autoComplete="name" className={input} placeholder="Alex" />
-              </label>
+              {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
               <label>
                 <span className={labelUpper}>Code</span>
                 <input

@@ -29,13 +29,16 @@ function revalidateEventPaths() {
   revalidatePath("/admin");
 }
 
-function parseEventTimes(formData: FormData): { startAt: Date; endAt: Date } | { error: string } {
+function parseEventTimes(
+  formData: FormData,
+  timeZone: string,
+): { startAt: Date; endAt: Date } | { error: string } {
   const date = String(formData.get("date") ?? "").trim();
   const startTime = String(formData.get("startTime") ?? "").trim();
   const endTime = String(formData.get("endTime") ?? "").trim();
 
-  const startAt = dateFromYmdTime(date, startTime);
-  const endAt = dateFromYmdTime(date, endTime);
+  const startAt = dateFromYmdTime(date, startTime, timeZone);
+  const endAt = dateFromYmdTime(date, endTime, timeZone);
   if (!startAt || !endAt) return { error: "Enter a valid date and times." };
   if (endAt.getTime() <= startAt.getTime()) {
     return { error: "End time must be after start time." };
@@ -61,12 +64,18 @@ export async function addCalendarEvent(
   const shopId = await getAuthedContentCreatorShopId();
   if (!shopId) return { error: "Sign in required." };
 
+  const shop = await prisma.shop.findUnique({
+    where: { id: shopId },
+    select: { timezone: true },
+  });
+  if (!shop) return { error: "Shop not found." };
+
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim() || null;
   const location = String(formData.get("location") ?? "").trim() || null;
   if (!title) return { error: "Event title is required." };
 
-  const times = parseEventTimes(formData);
+  const times = parseEventTimes(formData, shop.timezone);
   if ("error" in times) return times;
 
   const requiredPlanResult = await parseRequiredPlanId(
@@ -103,6 +112,12 @@ export async function updateCalendarEvent(
   const shopId = await getAuthedContentCreatorShopId();
   if (!shopId) return { error: "Sign in required." };
 
+  const shop = await prisma.shop.findUnique({
+    where: { id: shopId },
+    select: { timezone: true },
+  });
+  if (!shop) return { error: "Shop not found." };
+
   const id = String(formData.get("id") ?? "");
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim() || null;
@@ -112,7 +127,7 @@ export async function updateCalendarEvent(
   const event = await prisma.calendarEvent.findFirst({ where: { id, shopId } });
   if (!event) return { error: "Event not found." };
 
-  const times = parseEventTimes(formData);
+  const times = parseEventTimes(formData, shop.timezone);
   if ("error" in times) return times;
 
   const requiredPlanResult = await parseRequiredPlanId(

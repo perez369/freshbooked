@@ -1,6 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { boundsForYmd } from "@/lib/date-bounds";
-import { normalizeHostname } from "@/lib/platform-host";
+import {
+  accountIdFromTenantHostname,
+  getTenantBaseDomain,
+  isLocalTenantHostname,
+  normalizeHostname,
+} from "@/lib/platform-host";
 
 export async function getShopBySlug(slug: string) {
   return prisma.shop.findUnique({
@@ -25,8 +30,31 @@ export async function getServicesForShop(shopId: string) {
   });
 }
 
-export async function getAppointmentsForShopDay(shopId: string, ymd: string) {
-  const { start, end } = boundsForYmd(ymd);
+export async function getAppointmentsForShopDay(
+  shopId: string,
+  ymd: string,
+  timeZone?: string,
+) {
+  const { start, end } = boundsForYmd(ymd, timeZone);
+  return prisma.appointment.findMany({
+    where: {
+      shopId,
+      startAt: { gte: start, lte: end },
+    },
+    include: { stylist: true, service: true },
+    orderBy: { startAt: "asc" },
+  });
+}
+
+/** Inclusive YMD range (shop timezone day bounds). */
+export async function getAppointmentsForShopRange(
+  shopId: string,
+  startYmd: string,
+  endYmd: string,
+  timeZone?: string,
+) {
+  const { start } = boundsForYmd(startYmd, timeZone);
+  const { end } = boundsForYmd(endYmd, timeZone);
   return prisma.appointment.findMany({
     where: {
       shopId,
@@ -43,7 +71,27 @@ export async function getShopByHostname(host: string) {
     where: { hostname },
     include: { shop: true },
   });
-  return record?.shop ?? null;
+  if (record?.shop) return record.shop;
+
+  // Fallback: `{slug}.store.freshbooked.com` or `{slug}.localhost` → shop.slug
+  const accountId = accountIdFromTenantHostname(hostname);
+  if (!accountId) return null;
+
+  const bySlug = await prisma.shop.findUnique({ where: { slug: accountId } });
+  if (bySlug) return bySlug;
+
+  // Local alias when the production host label no longer matches shop.slug
+  // e.g. mikes.localhost → mikes.store.freshbooked.com → Mike's Barber Shop
+  if (isLocalTenantHostname(hostname)) {
+    const managedHost = `${accountId}.${getTenantBaseDomain()}`;
+    const managed = await prisma.shopDomain.findUnique({
+      where: { hostname: managedHost },
+      include: { shop: true },
+    });
+    if (managed?.shop) return managed.shop;
+  }
+
+  return null;
 }
 
 export async function listAccountsWithDomains() {

@@ -38,6 +38,12 @@ export async function updateStorefrontSettings(
   const contactEmail = String(formData.get("contactEmail") ?? "").trim() || null;
   const contactPhone = String(formData.get("contactPhone") ?? "").trim() || null;
   const addressLine = String(formData.get("addressLine") ?? "").trim() || null;
+  const calendarBlockHeadline =
+    String(formData.get("calendarBlockHeadline") ?? "").trim() || null;
+  const calendarBlockBody = String(formData.get("calendarBlockBody") ?? "").trim() || null;
+  const calendarPageHeadline =
+    String(formData.get("calendarPageHeadline") ?? "").trim() || null;
+  const calendarPageBody = String(formData.get("calendarPageBody") ?? "").trim() || null;
 
   try {
     await prisma.shop.update({
@@ -51,9 +57,14 @@ export async function updateStorefrontSettings(
         contactEmail,
         contactPhone,
         addressLine,
+        calendarBlockHeadline,
+        calendarBlockBody,
+        calendarPageHeadline,
+        calendarPageBody,
       },
     });
     revalidatePath("/");
+    revalidatePath("/calendar");
     revalidatePath("/admin/storefront");
     return { ok: true };
   } catch {

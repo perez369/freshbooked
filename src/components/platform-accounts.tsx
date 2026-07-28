@@ -54,7 +54,8 @@ export function PlatformAccounts(props: { accounts: PlatformAccountSummary[] }) 
       <section className={card}>
         <h2 className={cardTitle}>New account</h2>
         <p className={cardText}>
-          Create the account, then point the domain&apos;s DNS at this server.
+          Each account gets <span className="font-mono text-xs">{`{account-id}.store.freshbooked.com`}</span>{" "}
+          automatically. Optionally add a custom domain too.
         </p>
         <form
           action={createAction}
@@ -89,8 +90,8 @@ export function PlatformAccounts(props: { accounts: PlatformAccountSummary[] }) 
             />
           </label>
           <label className="sm:col-span-2">
-            <span className={labelUpper}>Custom domain</span>
-            <input name="domain" className={input} placeholder="book.northsidebarbers.com" />
+            <span className={labelUpper}>Extra custom domain (optional)</span>
+            <input name="domain" className={input} placeholder="luna1tutoring.com" />
           </label>
           <div className="sm:col-span-2">
             <button type="submit" disabled={createPending} className={btn}>
@@ -184,11 +185,15 @@ export function PlatformAccounts(props: { accounts: PlatformAccountSummary[] }) 
 
       <div className={panelMuted}>
         <p className="text-xs text-zinc-600 dark:text-zinc-400">
-          Point each domain&apos;s DNS A/AAAA record (or CNAME) to this server. Set{" "}
+          Merchant sites use{" "}
+          <code className="rounded bg-zinc-100 px-1 py-0.5 text-[0.7rem] dark:bg-zinc-800">
+            {"{account-id}.store.freshbooked.com"}
+          </code>
+          . Extra custom domains still need DNS pointed at Vercel. Platform admin is served from{" "}
           <code className="rounded bg-zinc-100 px-1 py-0.5 text-[0.7rem] dark:bg-zinc-800">
             PLATFORM_HOSTS
-          </code>{" "}
-          in your environment to the hostname(s) used for this admin page.
+          </code>
+          .
         </p>
       </div>
     </main>

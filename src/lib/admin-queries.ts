@@ -1,18 +1,26 @@
 import { prisma } from "@/lib/prisma";
-import { boundsForYmd } from "@/lib/date-bounds";
+import { addDaysYmd, boundsForYmd, startOfWeekYmd } from "@/lib/date-bounds";
+import { getDefaultShopTimeZone } from "@/lib/timezone";
 
-export async function getShopDashboardStats(shopId: string, todayYmd: string) {
-  const { start: todayStart, end: todayEnd } = boundsForYmd(todayYmd);
+export async function getShopDashboardStats(
+  shopId: string,
+  todayYmdValue: string,
+  timeZone: string = getDefaultShopTimeZone(),
+) {
+  const { start: todayStart, end: todayEnd } = boundsForYmd(todayYmdValue, timeZone);
 
-  const weekStart = new Date(todayStart);
-  weekStart.setDate(weekStart.getDate() - weekStart.getDay());
-  weekStart.setHours(0, 0, 0, 0);
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekEnd.getDate() + 6);
-  weekEnd.setHours(23, 59, 59, 999);
+  const weekStartYmd = startOfWeekYmd(todayYmdValue, timeZone);
+  const weekEndYmd = addDaysYmd(weekStartYmd, 6);
+  const { start: weekStart } = boundsForYmd(weekStartYmd, timeZone);
+  const { end: weekEnd } = boundsForYmd(weekEndYmd, timeZone);
 
-  const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
-  const monthEnd = new Date(todayStart.getFullYear(), todayStart.getMonth() + 1, 0, 23, 59, 59, 999);
+  const [y, m] = todayYmdValue.split("-").map(Number);
+  const monthStartYmd = `${y}-${String(m).padStart(2, "0")}-01`;
+  const nextMonth = m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
+  const firstNext = `${nextMonth.y}-${String(nextMonth.m).padStart(2, "0")}-01`;
+  const lastOfMonth = addDaysYmd(firstNext, -1);
+  const { start: monthStart } = boundsForYmd(monthStartYmd, timeZone);
+  const { end: monthEnd } = boundsForYmd(lastOfMonth, timeZone);
 
   const [
     todayCount,

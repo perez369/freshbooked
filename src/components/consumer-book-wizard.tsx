@@ -107,9 +107,17 @@ export function ConsumerBookWizard(props: {
   stylists: Stylist[];
   services: Service[];
   defaultDateYmd: string;
+  defaultClientName?: string;
   preview?: boolean;
 }) {
-  const { shopSlug, stylists, services, defaultDateYmd, preview = false } = props;
+  const {
+    shopSlug,
+    stylists,
+    services,
+    defaultDateYmd,
+    defaultClientName,
+    preview = false,
+  } = props;
   const router = useRouter();
   const [step, setStep] = useState<WizardStep>("staff");
   const [stylistId, setStylistId] = useState(stylists[0]?.id ?? "");
@@ -251,7 +259,7 @@ export function ConsumerBookWizard(props: {
                 required
                 autoComplete="name"
                 disabled={preview}
-                defaultValue={preview ? "Jane Doe" : undefined}
+                defaultValue={preview ? "Jane Doe" : (defaultClientName ?? "")}
                 className={input}
               />
             </label>

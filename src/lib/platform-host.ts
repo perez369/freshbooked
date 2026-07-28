@@ -7,6 +7,50 @@ export function getPlatformHosts(): string[] {
   return raw.split(",").map((h) => normalizeHostname(h.trim())).filter(Boolean);
 }
 
+/**
+ * Parent domain for auto-provisioned merchant hosts:
+ * `{accountId}.store.freshbooked.com`
+ */
+export function getTenantBaseDomain(): string {
+  const raw = process.env.TENANT_BASE_DOMAIN?.trim();
+  if (raw) return normalizeHostname(raw);
+  return "store.freshbooked.com";
+}
+
+/** Default storefront host for an account id (shop.slug). */
+export function defaultTenantHostname(accountId: string): string {
+  const slug = slugify(accountId);
+  return `${slug}.${getTenantBaseDomain()}`;
+}
+
+export function isManagedTenantHostname(hostname: string): boolean {
+  const h = normalizeHostname(hostname);
+  const base = getTenantBaseDomain();
+  if (!h.endsWith(`.${base}`)) return false;
+  const label = h.slice(0, -(base.length + 1));
+  return Boolean(label) && !label.includes(".");
+}
+
+/** Local-dev tenant hosts: `{slug}.localhost` (browsers map *.localhost → 127.0.0.1). */
+export function isLocalTenantHostname(hostname: string): boolean {
+  const h = normalizeHostname(hostname);
+  if (!h.endsWith(".localhost")) return false;
+  const label = h.slice(0, -".localhost".length);
+  return Boolean(label) && !label.includes(".");
+}
+
+/** Extract account id from `{slug}.{TENANT_BASE_DOMAIN}` or `{slug}.localhost`, or null. */
+export function accountIdFromTenantHostname(hostname: string): string | null {
+  const h = normalizeHostname(hostname);
+  if (isManagedTenantHostname(h)) {
+    return h.slice(0, -(getTenantBaseDomain().length + 1));
+  }
+  if (isLocalTenantHostname(h)) {
+    return h.slice(0, -".localhost".length);
+  }
+  return null;
+}
+
 export function normalizeHostname(host: string): string {
   let h = host.toLowerCase().trim();
   const colon = h.indexOf(":");

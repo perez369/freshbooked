@@ -9,6 +9,7 @@ import {
   type AppointmentFormState,
 } from "@/app/actions/appointments";
 import { AppointmentSlotPicker } from "@/components/appointment-slot-picker";
+import { formatTimeInputInTimeZone, formatYmdInTimeZone } from "@/lib/timezone";
 import { btn, card, cardTitle, input, labelUpper, pageMain, pageSubtitle, pageTitle } from "@/lib/ui-classes";
 
 type Stylist = { id: string; name: string };
@@ -26,19 +27,12 @@ function formatPrice(cents: number) {
   });
 }
 
-function timeInputValue(iso: string) {
-  const d = new Date(iso);
-  const h = String(d.getHours()).padStart(2, "0");
-  const m = String(d.getMinutes()).padStart(2, "0");
-  return `${h}:${m}`;
+function timeInputValue(iso: string, timeZone: string) {
+  return formatTimeInputInTimeZone(new Date(iso), timeZone);
 }
 
-function ymdFromIso(iso: string) {
-  const d = new Date(iso);
-  const y = d.getFullYear();
-  const mo = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${mo}-${day}`;
+function ymdFromIso(iso: string, timeZone: string) {
+  return formatYmdInTimeZone(new Date(iso), timeZone);
 }
 
 export function ManageBookingClient(props: {
@@ -46,6 +40,7 @@ export function ManageBookingClient(props: {
   manageToken: string;
   shopSlug: string;
   shopName: string;
+  timeZone: string;
   clientName: string;
   phone: string | null;
   notes: string | null;
@@ -61,6 +56,7 @@ export function ManageBookingClient(props: {
     manageToken,
     shopName,
     shopSlug,
+    timeZone,
     clientName,
     phone,
     notes,
@@ -71,8 +67,8 @@ export function ManageBookingClient(props: {
 
   const [stylistId, setStylistId] = useState(props.stylistId);
   const [serviceId, setServiceId] = useState(props.serviceId);
-  const [date, setDate] = useState(ymdFromIso(startAtIso));
-  const [time, setTime] = useState(timeInputValue(startAtIso));
+  const [date, setDate] = useState(ymdFromIso(startAtIso, timeZone));
+  const [time, setTime] = useState(timeInputValue(startAtIso, timeZone));
   const [updateState, updateAction, updatePending] = useActionState(
     updateAppointmentByToken,
     {} as AppointmentFormState,

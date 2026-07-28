@@ -16,6 +16,10 @@ export default async function StorefrontPage() {
       contactEmail: true,
       contactPhone: true,
       addressLine: true,
+      calendarBlockHeadline: true,
+      calendarBlockBody: true,
+      calendarPageHeadline: true,
+      calendarPageBody: true,
     },
   });
 
