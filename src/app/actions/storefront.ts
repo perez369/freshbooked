@@ -30,51 +30,77 @@ export async function updateStorefrontSettings(
   const shopId = await getAuthedShopId();
   if (!shopId) return { error: "Sign in required." };
 
-  const heroHeadline = String(formData.get("heroHeadline") ?? "").trim() || null;
-  const heroSubtext = String(formData.get("heroSubtext") ?? "").trim() || null;
-  const tagline = String(formData.get("tagline") ?? "").trim() || null;
+  const taglineRaw = formData.get("tagline");
+  const tagline =
+    typeof taglineRaw === "string" ? taglineRaw.trim() || null : undefined;
   const accentColor = String(formData.get("accentColor") ?? "").trim() || null;
-  const aboutText = String(formData.get("aboutText") ?? "").trim() || null;
-  const contactEmail = String(formData.get("contactEmail") ?? "").trim() || null;
-  const contactPhone = String(formData.get("contactPhone") ?? "").trim() || null;
-  const addressLine = String(formData.get("addressLine") ?? "").trim() || null;
-  const calendarBlockHeadline =
-    String(formData.get("calendarBlockHeadline") ?? "").trim() || null;
-  const calendarBlockBody = String(formData.get("calendarBlockBody") ?? "").trim() || null;
-  const calendarPageHeadline =
-    String(formData.get("calendarPageHeadline") ?? "").trim() || null;
-  const calendarPageBody = String(formData.get("calendarPageBody") ?? "").trim() || null;
 
   try {
     await prisma.shop.update({
       where: { id: shopId },
       data: {
-        heroHeadline,
-        heroSubtext,
-        tagline,
+        ...(tagline !== undefined ? { tagline } : {}),
         accentColor,
-        aboutText,
-        contactEmail,
-        contactPhone,
-        addressLine,
-        calendarBlockHeadline,
-        calendarBlockBody,
-        calendarPageHeadline,
-        calendarPageBody,
       },
     });
     revalidatePath("/");
-    revalidatePath("/calendar");
     revalidatePath("/admin/storefront");
+    revalidatePath("/admin/storefront/layout");
     return { ok: true };
   } catch {
     return { error: "Could not save settings." };
   }
 }
 
+export async function updateStorefrontBlockCopy(
+  blockType: string,
+  _prev: StorefrontFormState,
+  formData: FormData,
+): Promise<StorefrontFormState> {
+  const shopId = await getAuthedShopId();
+  if (!shopId) return { error: "Sign in required." };
+
+  const data: Record<string, string | null> = {};
+
+  if (blockType === "hero") {
+    data.heroHeadline = String(formData.get("heroHeadline") ?? "").trim() || null;
+    data.heroSubtext = String(formData.get("heroSubtext") ?? "").trim() || null;
+  } else if (blockType === "about") {
+    data.aboutText = String(formData.get("aboutText") ?? "").trim() || null;
+  } else if (blockType === "contact") {
+    data.contactEmail = String(formData.get("contactEmail") ?? "").trim() || null;
+    data.contactPhone = String(formData.get("contactPhone") ?? "").trim() || null;
+    data.addressLine = String(formData.get("addressLine") ?? "").trim() || null;
+  } else if (blockType === "calendar_subscribe") {
+    data.calendarBlockHeadline =
+      String(formData.get("calendarBlockHeadline") ?? "").trim() || null;
+    data.calendarBlockBody = String(formData.get("calendarBlockBody") ?? "").trim() || null;
+    data.calendarPageHeadline =
+      String(formData.get("calendarPageHeadline") ?? "").trim() || null;
+    data.calendarPageBody = String(formData.get("calendarPageBody") ?? "").trim() || null;
+  } else {
+    return { error: "This block has no copy settings." };
+  }
+
+  try {
+    await prisma.shop.update({
+      where: { id: shopId },
+      data,
+    });
+    revalidatePath("/");
+    revalidatePath("/calendar");
+    revalidatePath("/admin/storefront");
+    revalidatePath("/admin/storefront/layout");
+    return { ok: true };
+  } catch {
+    return { error: "Could not save block settings." };
+  }
+}
+
 export type ContentBlockFormState = {
   error?: string;
   ok?: boolean;
+  layoutBlockId?: string;
 };
 
 async function parseRequiredPlanId(
@@ -139,10 +165,14 @@ export async function addContentBlock(
       },
     });
     await addContentBlockToLayout(shopId, created.id);
+    const layoutBlock = await prisma.shopStorefrontBlock.findFirst({
+      where: { shopId, contentBlockId: created.id },
+      select: { id: true },
+    });
     revalidatePath("/");
     revalidatePath("/admin/content");
     revalidatePath("/admin/storefront/layout");
-    return { ok: true };
+    return { ok: true, layoutBlockId: layoutBlock?.id };
   } catch {
     return { error: "Could not add content block." };
   }
@@ -162,6 +192,7 @@ export async function updateContentBlock(
   const id = String(formData.get("id") ?? "");
   const title = String(formData.get("title") ?? "").trim() || null;
   const body = String(formData.get("body") ?? "").trim();
+  const kind = String(formData.get("kind") ?? "text").trim();
   const visible = formData.get("visible") === "true";
   const requiredPlanResult = await parseRequiredPlanId(
     shopId,
@@ -181,6 +212,7 @@ export async function updateContentBlock(
     await prisma.shopContentBlock.update({
       where: { id },
       data: {
+        kind,
         title,
         body,
         visible,
@@ -189,6 +221,7 @@ export async function updateContentBlock(
     });
     revalidatePath("/");
     revalidatePath("/admin/content");
+    revalidatePath("/admin/storefront/layout");
     return { ok: true };
   } catch {
     return { error: "Could not update content block." };

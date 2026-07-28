@@ -32,24 +32,6 @@ function LayoutPreview(props: { layout: ServicesLayout }) {
     );
   }
 
-  if (layout === "FULLWIDTH") {
-    return (
-      <div className="mt-2 space-y-1">
-        {[0, 1].map((i) => (
-          <div
-            key={i}
-            className={`flex items-center justify-between rounded border border-zinc-200 px-2 py-2 dark:border-zinc-700 ${
-              i % 2 === 0 ? "bg-zinc-100 dark:bg-zinc-800" : "bg-white dark:bg-zinc-900"
-            }`}
-          >
-            <div className="h-1.5 w-1/2 rounded bg-zinc-300 dark:bg-zinc-600" />
-            <div className="h-1 w-1/4 rounded bg-zinc-200 dark:bg-zinc-700" />
-          </div>
-        ))}
-      </div>
-    );
-  }
-
   return (
     <div className="mt-2 space-y-1">
       {[0, 1, 2].map((i) => (

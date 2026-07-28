@@ -74,7 +74,8 @@ model Shop {
   domains       ShopDomain[]
   stylists      Stylist[]
   services      Service[]
-  appointments  Appointment[]
+  appointments       Appointment[]
+  appointmentSeries  AppointmentSeries[]
   contentBlocks ShopContentBlock[]
   contentPlans  ContentPlan[]
   subscriptions ContentSubscription[]
@@ -223,6 +224,8 @@ model ShopStorefrontBlock {
   contentBlock   ShopContentBlock? @relation(fields: [contentBlockId], references: [id], onDelete: Cascade)
   sortOrder      Int               @default(0)
   visible        Boolean           @default(true)
+  /** Per-block JSON settings, e.g. { "bookingStyle": "form" | "wizard" } */
+  settings       Json?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
@@ -284,27 +287,45 @@ model Service {
   @@index([shopId])
 }
 
+model AppointmentSeries {
+  id              String        @id @default(cuid())
+  shopId          String
+  shop            Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  intervalWeeks   Int           @default(1)
+  occurrenceCount Int
+  createdAt       DateTime      @default(now())
+  appointments    Appointment[]
+
+  @@index([shopId])
+}
+
 model Appointment {
-  id             String   @id @default(cuid())
+  id             String             @id @default(cuid())
   shopId         String
-  shop           Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  shop           Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
   customerUserId String?
-  customer       User?    @relation("CustomerAppointments", fields: [customerUserId], references: [id], onDelete: SetNull)
-  manageToken    String   @unique
+  customer       User?              @relation("CustomerAppointments", fields: [customerUserId], references: [id], onDelete: SetNull)
+  manageToken    String             @unique
   clientName     String
+  email          String?
   phone          String?
+  isFlexible     Boolean            @default(false)
   notes          String?
   startAt        DateTime
   stylistId      String
-  stylist        Stylist  @relation(fields: [stylistId], references: [id], onDelete: Cascade)
+  stylist        Stylist            @relation(fields: [stylistId], references: [id], onDelete: Cascade)
   serviceId      String
-  service        Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  service        Service            @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  seriesId       String?
+  series         AppointmentSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  seriesIndex    Int?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 
   @@index([shopId, startAt])
   @@index([customerUserId, startAt])
   @@index([startAt])
+  @@index([seriesId])
 }
 
 model PlatformLoginCode {

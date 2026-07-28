@@ -78,14 +78,26 @@ export async function getStorefrontLayout(shopId: string): Promise<StorefrontLay
     },
   });
 
-  return blocks.map((b) => ({
-    id: b.id,
-    blockType: b.blockType as StorefrontLayoutItem["blockType"],
-    contentBlockId: b.contentBlockId,
-    contentTitle: b.contentBlock?.title ?? null,
-    sortOrder: b.sortOrder,
-    visible: b.visible,
-  }));
+  return blocks.map((b) => {
+    const blockType =
+      b.blockType === "booking_wizard"
+        ? ("booking" as StorefrontLayoutItem["blockType"])
+        : (b.blockType as StorefrontLayoutItem["blockType"]);
+    const settings =
+      b.blockType === "booking_wizard"
+        ? ({ bookingStyle: "wizard" } as Record<string, unknown>)
+        : ((b.settings as Record<string, unknown> | null) ?? null);
+
+    return {
+      id: b.id,
+      blockType,
+      contentBlockId: b.contentBlockId,
+      contentTitle: b.contentBlock?.title ?? null,
+      sortOrder: b.sortOrder,
+      visible: b.visible,
+      settings,
+    };
+  });
 }
 
 export async function getVisibleStorefrontLayout(shopId: string) {

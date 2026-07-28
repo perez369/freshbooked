@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireOwnerSession } from "@/lib/owner-auth";
 import { resolveRequestContext } from "@/lib/request-context";
@@ -20,6 +21,7 @@ import {
 export type LayoutFormState = {
   error?: string;
   ok?: boolean;
+  blockId?: string;
 };
 
 async function getAuthedShopId(): Promise<string | null> {
@@ -136,8 +138,12 @@ export async function addStorefrontBlock(
     if (existing) return { error: "That content block is already on the page." };
 
     await addContentBlockToLayout(shopId, contentBlockId);
+    const layoutBlock = await prisma.shopStorefrontBlock.findFirst({
+      where: { shopId, contentBlockId },
+      select: { id: true },
+    });
     revalidateLayoutPaths();
-    return { ok: true };
+    return { ok: true, blockId: layoutBlock?.id };
   }
 
   if (!(await getBuiltinBlocksForShop(shopId)).includes(blockType as StorefrontBlockType)) {
@@ -155,7 +161,7 @@ export async function addStorefrontBlock(
   });
 
   try {
-    await prisma.shopStorefrontBlock.create({
+    const created = await prisma.shopStorefrontBlock.create({
       data: {
         shopId,
         blockType,
@@ -164,7 +170,7 @@ export async function addStorefrontBlock(
       },
     });
     revalidateLayoutPaths();
-    return { ok: true };
+    return { ok: true, blockId: created.id };
   } catch {
     return { error: "Could not add block." };
   }
@@ -185,6 +191,30 @@ export async function removeStorefrontBlock(blockId: string): Promise<LayoutForm
     return { ok: true };
   } catch {
     return { error: "Could not remove block." };
+  }
+}
+
+export async function updateStorefrontBlockSettings(
+  blockId: string,
+  settings: Record<string, unknown>,
+): Promise<LayoutFormState> {
+  const shopId = await getAuthedShopId();
+  if (!shopId) return { error: "Sign in required." };
+
+  const block = await prisma.shopStorefrontBlock.findFirst({
+    where: { id: blockId, shopId },
+  });
+  if (!block) return { error: "Block not found." };
+
+  try {
+    await prisma.shopStorefrontBlock.update({
+      where: { id: blockId },
+      data: { settings: settings as Prisma.InputJsonValue },
+    });
+    revalidateLayoutPaths();
+    return { ok: true };
+  } catch {
+    return { error: "Could not save block settings." };
   }
 }
 

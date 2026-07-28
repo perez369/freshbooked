@@ -8,6 +8,7 @@ import { StorefrontPlansBlock } from "@/components/storefront-plans-block";
 import { StorefrontServicesBlock } from "@/components/storefront-services-block";
 import { StorefrontTeamBlock } from "@/components/storefront-team-block";
 import type { StorefrontLayoutItem } from "@/lib/storefront-blocks";
+import { parseBookingBlockStyle } from "@/lib/storefront-block-settings";
 import type { StorefrontPreviewData } from "@/lib/storefront-preview-data";
 import { card, cardText, cardTitle, navLink, pageMain, pageSubtitle, pageTitle } from "@/lib/ui-classes";
 
@@ -17,24 +18,9 @@ type StorefrontBlocksViewProps = {
   highlightedBlockId?: string | null;
   preview?: boolean;
   className?: string;
+  onSelectBlock?: (blockId: string) => void;
 };
 
-function blockShell(
-  blockId: string,
-  highlightedBlockId: string | null | undefined,
-  children: React.ReactNode,
-) {
-  const highlighted = highlightedBlockId === blockId;
-  return (
-    <div
-      className={`rounded-xl transition-shadow ${
-        highlighted ? "ring-2 ring-zinc-900 ring-offset-2 dark:ring-zinc-100" : ""
-      }`}
-    >
-      {children}
-    </div>
-  );
-}
 
 export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
   const {
@@ -43,7 +29,47 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
     highlightedBlockId,
     preview = false,
     className = pageMain,
+    onSelectBlock,
   } = props;
+
+  const selectBlock = preview ? onSelectBlock : undefined;
+
+  function wrapBlock(
+    blockId: string,
+    children: React.ReactNode,
+  ) {
+    const highlighted = highlightedBlockId === blockId;
+    const content = (
+      <div
+        key={blockId}
+        className={`rounded-xl transition-shadow ${
+          highlighted ? "ring-2 ring-zinc-900 ring-offset-2 dark:ring-zinc-100" : ""
+        } ${selectBlock ? "cursor-pointer hover:ring-2 hover:ring-zinc-300 hover:ring-offset-2 dark:hover:ring-zinc-600" : ""}`}
+      >
+        {children}
+      </div>
+    );
+
+    if (!selectBlock) return content;
+
+    return (
+      <div
+        key={blockId}
+        role="button"
+        tabIndex={0}
+        onClick={() => selectBlock(blockId)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectBlock(blockId);
+          }
+        }}
+        className="w-full text-left"
+      >
+        {content}
+      </div>
+    );
+  }
 
   const headline = data.heroHeadline || data.shopName;
   const subtext =
@@ -78,9 +104,8 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
       {visibleBlocks.map((block) => {
         switch (block.blockType) {
           case "hero":
-            return blockShell(
+            return wrapBlock(
               block.id,
-              highlightedBlockId,
               <div key={block.id}>
                 <h1 className={pageTitle}>{headline}</h1>
                 <p className={pageSubtitle}>{subtext}</p>
@@ -88,9 +113,8 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
             );
           case "about":
             if (!data.aboutText) return null;
-            return blockShell(
+            return wrapBlock(
               block.id,
-              highlightedBlockId,
               <section key={block.id} className={card}>
                 <h2 className={cardTitle}>About</h2>
                 <p className="mt-2 whitespace-pre-wrap text-sm text-zinc-700 dark:text-zinc-300">
@@ -99,9 +123,8 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
               </section>,
             );
           case "services":
-            return blockShell(
+            return wrapBlock(
               block.id,
-              highlightedBlockId,
               <StorefrontServicesBlock
                 key={block.id}
                 services={data.services}
@@ -110,16 +133,15 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
             );
           case "staff":
             if (data.stylists.length === 0) return null;
-            return blockShell(
+            return wrapBlock(
               block.id,
-              highlightedBlockId,
               <StorefrontTeamBlock key={block.id} members={data.stylists} />,
             );
-          case "booking":
+          case "booking": {
+            const bookingStyle = parseBookingBlockStyle(block.settings);
             if (!canBook) {
-              return blockShell(
+              return wrapBlock(
                 block.id,
-                highlightedBlockId,
                 <p
                   key={block.id}
                   className={`${cardText} rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900`}
@@ -128,52 +150,29 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
                 </p>,
               );
             }
-            return blockShell(
+            const bookingProps = {
+              shopSlug: data.shopSlug,
+              stylists: data.stylists,
+              services: data.services,
+              defaultDateYmd: data.defaultDateYmd,
+              defaultClientName: data.member.customerName ?? undefined,
+              preview,
+            };
+            return wrapBlock(
               block.id,
-              highlightedBlockId,
-              <ConsumerBookPanel
-                key={block.id}
-                shopSlug={data.shopSlug}
-                stylists={data.stylists}
-                services={data.services}
-                defaultDateYmd={data.defaultDateYmd}
-                defaultClientName={data.member.customerName ?? undefined}
-                preview={preview}
-              />,
+              bookingStyle === "wizard" ? (
+                <ConsumerBookWizard key={block.id} {...bookingProps} />
+              ) : (
+                <ConsumerBookPanel key={block.id} {...bookingProps} />
+              ),
             );
-          case "booking_wizard":
-            if (!canBook) {
-              return blockShell(
-                block.id,
-                highlightedBlockId,
-                <p
-                  key={block.id}
-                  className={`${cardText} rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900`}
-                >
-                  Online booking is not available yet. Please contact the shop.
-                </p>,
-              );
-            }
-            return blockShell(
-              block.id,
-              highlightedBlockId,
-              <ConsumerBookWizard
-                key={block.id}
-                shopSlug={data.shopSlug}
-                stylists={data.stylists}
-                services={data.services}
-                defaultDateYmd={data.defaultDateYmd}
-                defaultClientName={data.member.customerName ?? undefined}
-                preview={preview}
-              />,
-            );
+          }
           case "contact": {
             if (!data.contactEmail && !data.contactPhone && !data.addressLine) {
               return null;
             }
-            return blockShell(
+            return wrapBlock(
               block.id,
-              highlightedBlockId,
               <section key={block.id} className={card}>
                 <h2 className={cardTitle}>Contact</h2>
                 <div className="mt-2 space-y-1 text-sm text-zinc-700 dark:text-zinc-300">
@@ -198,9 +197,8 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
             if (!block.contentBlockId) return null;
             const content = data.contentById[block.contentBlockId];
             if (!content) return null;
-            return blockShell(
+            return wrapBlock(
               block.id,
-              highlightedBlockId,
               <section key={block.id} className={card}>
                 {content.title ? <h2 className={cardTitle}>{content.title}</h2> : null}
                 {content.requiredPlanName ? (
@@ -237,9 +235,8 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
             );
           }
           case "plans":
-            return blockShell(
+            return wrapBlock(
               block.id,
-              highlightedBlockId,
               <StorefrontPlansBlock
                 key={block.id}
                 plans={data.plans}
@@ -248,9 +245,8 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
               />,
             );
           case "calendar_subscribe":
-            return blockShell(
+            return wrapBlock(
               block.id,
-              highlightedBlockId,
               <StorefrontCalendarSubscribeBlock
                 key={block.id}
                 headline={data.calendarBlockHeadline}

@@ -34,6 +34,7 @@ export async function TenantBookView(props: {
     contentTitle: block.contentBlock?.title ?? null,
     sortOrder: block.sortOrder,
     visible: block.visible,
+    settings: (block.settings as Record<string, unknown> | null) ?? null,
   }));
 
   return <StorefrontBlocksView blocks={blocks} data={previewData} />;

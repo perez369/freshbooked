@@ -30,7 +30,9 @@ export default async function ManageBookingPage({ params }: Props) {
       shopName={ctx.shop.name}
       timeZone={ctx.shop.timezone}
       clientName={appointment.clientName}
+      email={appointment.email}
       phone={appointment.phone}
+      isFlexible={appointment.isFlexible}
       notes={appointment.notes}
       startAtIso={appointment.startAt.toISOString()}
       stylistId={appointment.stylistId}

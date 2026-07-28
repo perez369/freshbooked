@@ -8,6 +8,7 @@ import {
   timeToMinutes,
   DAY_LABELS,
 } from "@/lib/availability";
+import { formatTimeInputInTimeZone, formatYmdInTimeZone } from "@/lib/timezone";
 import {
   ensureDefaultShopAvailability,
   getShopAvailability,
@@ -24,6 +25,7 @@ export type AvailabilityFormState = {
 
 export type AvailableSlotsResult = {
   slots: string[];
+  slotOptions: { time: string; isFlexible: boolean }[];
   error?: string;
 };
 
@@ -122,7 +124,7 @@ export async function getAvailableAppointmentSlots(params: {
     where: { slug: shopSlug },
     select: { id: true, timezone: true },
   });
-  if (!shop) return { slots: [], error: "Shop not found." };
+  if (!shop) return { slots: [], slotOptions: [], error: "Shop not found." };
 
   const timeZone = shop.timezone;
 
@@ -145,20 +147,57 @@ export async function getAvailableAppointmentSlots(params: {
     ),
   ]);
 
-  if (!service || !stylist) return { slots: [], error: "Invalid stylist or service." };
+  if (!service || !stylist) return { slots: [], slotOptions: [], error: "Invalid stylist or service." };
 
-  const slots = computeAvailableSlots({
+  const hardAppointments = appointments.filter((apt) => !apt.isFlexible);
+  const flexibleAppointments = appointments.filter((apt) => apt.isFlexible);
+
+  const hardAvailableSlots = computeAvailableSlots({
     dateYmd,
     serviceDurationMinutes: service.durationMinutes,
     shopHours,
     timeZone,
-    existingAppointments: appointments.map((apt) => ({
+    existingAppointments: hardAppointments.map((apt) => ({
       startAt: apt.startAt,
       durationMinutes: apt.service.durationMinutes,
     })),
   });
 
-  return { slots };
+  const hardAvailableSet = new Set(hardAvailableSlots);
+  const slotOptionsByTime = new Map<string, { time: string; isFlexible: boolean }>();
+
+  // Normal slots: available and not overlapping a flexible hold.
+  for (const time of hardAvailableSlots) {
+    const slotStartAt = dateFromYmdTime(dateYmd, time, timeZone);
+    if (!slotStartAt) continue;
+    const overlapsFlexible = flexibleAppointments.some((apt) =>
+      appointmentsOverlap(
+        slotStartAt,
+        service.durationMinutes,
+        apt.startAt,
+        apt.service.durationMinutes,
+      ),
+    );
+    if (!overlapsFlexible) {
+      slotOptionsByTime.set(time, { time, isFlexible: false });
+    }
+  }
+
+  // Waitlist slots: only the flexible appointment's exact start time.
+  for (const apt of flexibleAppointments) {
+    if (apt.service.durationMinutes < service.durationMinutes) continue;
+    if (formatYmdInTimeZone(apt.startAt, timeZone) !== dateYmd) continue;
+    const time = formatTimeInputInTimeZone(apt.startAt, timeZone);
+    if (!hardAvailableSet.has(time)) continue;
+    slotOptionsByTime.set(time, { time, isFlexible: true });
+  }
+
+  const slotOptions = Array.from(slotOptionsByTime.values()).sort((a, b) =>
+    a.time.localeCompare(b.time),
+  );
+  const slots = slotOptions.map((slot) => slot.time);
+
+  return { slots, slotOptions };
 }
 
 export async function assertAppointmentSlotAvailable(params: {
@@ -207,6 +246,7 @@ export async function assertAppointmentSlotAvailable(params: {
     shop.timezone,
   );
   const conflict = dayAppointments.some((apt) =>
+    !apt.isFlexible &&
     appointmentsOverlap(startAt, service.durationMinutes, apt.startAt, apt.service.durationMinutes),
   );
   if (conflict) {

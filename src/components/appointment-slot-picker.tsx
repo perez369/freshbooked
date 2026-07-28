@@ -22,6 +22,7 @@ export function AppointmentSlotPicker(props: {
   disabled?: boolean;
   fixedDate?: boolean;
   excludeAppointmentId?: string;
+  defaultFlexible?: boolean;
 }) {
   const {
     shopSlug,
@@ -34,11 +35,17 @@ export function AppointmentSlotPicker(props: {
     disabled = false,
     fixedDate = false,
     excludeAppointmentId,
+    defaultFlexible = false,
   } = props;
 
-  const [slots, setSlots] = useState<string[]>([]);
+  const [slots, setSlots] = useState<{ time: string; isFlexible: boolean }[]>([]);
+  const [isFlexible, setIsFlexible] = useState(defaultFlexible);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    setIsFlexible(defaultFlexible);
+  }, [defaultFlexible]);
 
   useEffect(() => {
     if (!stylistId || !serviceId || !date || disabled) {
@@ -54,18 +61,22 @@ export function AppointmentSlotPicker(props: {
         dateYmd: date,
         excludeAppointmentId,
       });
-      setSlots(result.slots);
+      setSlots(result.slotOptions);
       setMessage(result.error ?? null);
 
-      if (result.slots.length > 0 && !result.slots.includes(time)) {
-        onTimeChange(result.slots[0]);
-      } else if (result.slots.length === 0) {
+      const nextSlotTimes = result.slotOptions.map((slot) => slot.time);
+      if (nextSlotTimes.length > 0 && !nextSlotTimes.includes(time)) {
+        onTimeChange(nextSlotTimes[0]);
+      } else if (nextSlotTimes.length === 0) {
         onTimeChange("");
       }
     });
     // Re-fetch when booking context changes, not when the selected time changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shopSlug, stylistId, serviceId, date, disabled, excludeAppointmentId]);
+
+  const selectedSlot = slots.find((slot) => slot.time === time);
+  const selectedIsFlexible = Boolean(selectedSlot?.isFlexible);
 
   return (
     <div className="space-y-3">
@@ -84,6 +95,7 @@ export function AppointmentSlotPicker(props: {
       </label>
 
       <input type="hidden" name="time" value={time} />
+      <input type="hidden" name="isFlexible" value={isFlexible ? "on" : ""} />
 
       <div>
         <span className={labelUpper}>Available times</span>
@@ -98,24 +110,44 @@ export function AppointmentSlotPicker(props: {
         ) : (
           <ul className="mt-2 flex flex-wrap gap-2">
             {slots.map((slot) => (
-              <li key={slot}>
+              <li key={slot.time}>
                 <button
                   type="button"
                   disabled={disabled}
-                  onClick={() => onTimeChange(slot)}
+                  onClick={() => onTimeChange(slot.time)}
                   className={`${btnSm} ${
-                    time === slot
+                    time === slot.time && slot.isFlexible
+                      ? "border-yellow-700 bg-yellow-700 text-white dark:border-yellow-300 dark:bg-yellow-300 dark:text-zinc-900"
+                      : time === slot.time
                       ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
+                      : slot.isFlexible
+                        ? "border-yellow-700/80 bg-yellow-700/10 text-yellow-700 hover:bg-yellow-700/20 dark:border-yellow-300/80 dark:bg-yellow-300/15 dark:text-yellow-300 dark:hover:bg-yellow-300/25"
                       : ""
                   }`}
                 >
-                  {formatSlotLabel(slot)}
+                  {formatSlotLabel(slot.time)}
                 </button>
               </li>
             ))}
           </ul>
         )}
       </div>
+      <label className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+        <input
+          type="checkbox"
+          name="isFlexibleToggle"
+          checked={isFlexible}
+          onChange={(e) => setIsFlexible(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-400 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
+          disabled={disabled}
+        />
+        <span>Flexible - others can request to take this slot.</span>
+      </label>
+      {selectedIsFlexible ? (
+        <p className="text-xs text-yellow-700 dark:text-yellow-300">
+          This is a waitlist slot, you will be notified if availability opens up.
+        </p>
+      ) : null}
     </div>
   );
 }

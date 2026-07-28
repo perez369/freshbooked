@@ -42,7 +42,9 @@ export function ManageBookingClient(props: {
   shopName: string;
   timeZone: string;
   clientName: string;
+  email: string | null;
   phone: string | null;
+  isFlexible: boolean;
   notes: string | null;
   startAtIso: string;
   stylistId: string;
@@ -58,6 +60,7 @@ export function ManageBookingClient(props: {
     shopSlug,
     timeZone,
     clientName,
+    email,
     phone,
     notes,
     startAtIso,
@@ -69,6 +72,7 @@ export function ManageBookingClient(props: {
   const [serviceId, setServiceId] = useState(props.serviceId);
   const [date, setDate] = useState(ymdFromIso(startAtIso, timeZone));
   const [time, setTime] = useState(timeInputValue(startAtIso, timeZone));
+  const [isFlexible] = useState(props.isFlexible);
   const [updateState, updateAction, updatePending] = useActionState(
     updateAppointmentByToken,
     {} as AppointmentFormState,
@@ -101,6 +105,15 @@ export function ManageBookingClient(props: {
                 name="clientName"
                 required
                 defaultValue={clientName}
+                className={input}
+              />
+            </label>
+            <label>
+              <span className={labelUpper}>Email</span>
+              <input
+                name="email"
+                type="email"
+                defaultValue={email ?? ""}
                 className={input}
               />
             </label>
@@ -155,6 +168,7 @@ export function ManageBookingClient(props: {
             time={time}
             onDateChange={setDate}
             onTimeChange={setTime}
+            defaultFlexible={isFlexible}
             excludeAppointmentId={appointmentId}
           />
           <label className="min-w-full flex-1 sm:min-w-[16rem]">
@@ -169,6 +183,9 @@ export function ManageBookingClient(props: {
           {updateState.error ? (
             <p className="w-full text-sm text-red-600 dark:text-red-400">{updateState.error}</p>
           ) : null}
+          <p className="w-full text-xs text-zinc-500 dark:text-zinc-400">
+            Please keep at least an email or phone number on file.
+          </p>
           {updateState.ok ? (
             <p className="w-full text-sm text-green-700 dark:text-green-400">Saved.</p>
           ) : null}

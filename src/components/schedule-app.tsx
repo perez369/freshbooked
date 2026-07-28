@@ -1,15 +1,16 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  createAppointment,
   deleteAppointment,
   updateAppointment,
   type AppointmentFormState,
+  type SeriesScope,
 } from "@/app/actions/appointments";
 import { AppointmentSlotPicker } from "@/components/appointment-slot-picker";
+import { MerchantAppointmentWizard } from "@/components/merchant-appointment-wizard";
 import {
   ScheduleCalendar,
   scheduleNavHref,
@@ -45,9 +46,13 @@ type Service = {
 export type AppointmentRow = {
   id: string;
   clientName: string;
+  email: string | null;
   phone: string | null;
+  isFlexible: boolean;
   notes: string | null;
   startAt: string;
+  seriesId: string | null;
+  seriesIndex: number | null;
   stylist: Stylist;
   service: Service;
 };
@@ -101,21 +106,13 @@ export function ScheduleApp(props: {
   const dateHref = (ymd: string, nextView: ScheduleViewMode = view) =>
     scheduleNavHref(pathForDates, ymd, nextView);
   const [editing, setEditing] = useState<AppointmentRow | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<AppointmentRow | null>(null);
+  const [deleteScope, setDeleteScope] = useState<SeriesScope>("single");
+  const [editSeriesScope, setEditSeriesScope] = useState<SeriesScope>("single");
   const [, startTransition] = useTransition();
 
-  const [createState, createAction, createPending] = useActionState(
-    createAppointment,
-    {} as AppointmentFormState,
-  );
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [updateLoading, setUpdateLoading] = useState(false);
-
-  useEffect(() => {
-    if (createState.ok) {
-      router.refresh();
-    }
-  }, [createState.ok, router]);
 
   async function handleUpdateSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -157,10 +154,11 @@ export function ScheduleApp(props: {
     router.push(dateHref(shiftScheduleDate(dateYmd, view, delta)));
   }
 
-  function onDelete(id: string) {
+  function onDelete(appointment: AppointmentRow, scope: SeriesScope) {
     startTransition(async () => {
-      await deleteAppointment(shopSlug, id);
+      await deleteAppointment(shopSlug, appointment.id, scope);
       setPendingDelete(null);
+      setDeleteScope("single");
       router.refresh();
     });
   }
@@ -168,14 +166,11 @@ export function ScheduleApp(props: {
   const defaultStylist = stylists[0]?.id ?? "";
   const defaultService = services[0]?.id ?? "";
 
-  const [walkInStylistId, setWalkInStylistId] = useState(defaultStylist);
-  const [walkInServiceId, setWalkInServiceId] = useState(defaultService);
-  const [walkInTime, setWalkInTime] = useState("");
-
-  const [editStylistId, setEditStylistId] = useState("");
-  const [editServiceId, setEditServiceId] = useState("");
+  const [editStylistId, setEditStylistId] = useState(defaultStylist);
+  const [editServiceId, setEditServiceId] = useState(defaultService);
   const [editDate, setEditDate] = useState("");
   const [editTime, setEditTime] = useState("");
+  const [editFlexible, setEditFlexible] = useState(false);
 
   useEffect(() => {
     if (!editing) return;
@@ -183,13 +178,21 @@ export function ScheduleApp(props: {
     setEditServiceId(editing.service.id);
     setEditDate(ymdFromIso(editing.startAt));
     setEditTime(timeInputValue(editing.startAt));
+    setEditFlexible(editing.isFlexible);
+    setEditSeriesScope("single");
     setUpdateError(null);
   }, [editing]);
 
   const isCalendar = view === "day" || view === "week";
 
   return (
-    <main className={isCalendar ? pageMain.replace("max-w-6xl", "max-w-7xl") : pageMain}>
+    <main
+      className={
+        isCalendar
+          ? "mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6"
+          : pageMain.replace("max-w-6xl", "max-w-7xl")
+      }
+    >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className={pageTitle}>Staff schedule</h1>
@@ -239,23 +242,23 @@ export function ScheduleApp(props: {
 
       <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">{rangeLabel}</p>
 
-      <div className={`grid gap-10 ${isCalendar ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
-        <section className={isCalendar ? "lg:col-span-3" : "lg:col-span-3"}>
-          {isCalendar ? (
-            <>
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className={cardTitle}>Calendar</h2>
-                <span className="text-sm text-zinc-500 dark:text-zinc-400">
-                  {view === "week"
-                    ? `${appointments.length} this week`
-                    : `${dayAppointments.length} today`}
-                </span>
+      {isCalendar ? (
+        <div className="flex flex-col gap-6">
+          <section className="flex flex-col">
+            <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
+              <h2 className={cardTitle}>Calendar</h2>
+              <span className="text-sm text-zinc-500 dark:text-zinc-400">
+                {view === "week"
+                  ? `${appointments.length} this week`
+                  : `${dayAppointments.length} today`}
+              </span>
+            </div>
+            {stylists.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-14 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:bg-zinc-950/50 dark:text-zinc-400">
+                Add staff members to see them on the calendar.
               </div>
-              {stylists.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-14 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:bg-zinc-950/50 dark:text-zinc-400">
-                  Add staff members to see them on the calendar.
-                </div>
-              ) : (
+            ) : (
+              <div className="flex flex-col">
                 <ScheduleCalendar
                   view={view}
                   dateYmd={dateYmd}
@@ -265,13 +268,34 @@ export function ScheduleApp(props: {
                   appointments={appointments}
                   onSelectAppointment={(a) => {
                     setUpdateError(null);
-                    setEditing(a);
+                    setEditing(a as AppointmentRow);
                   }}
                   onSelectDay={(ymd) => router.push(dateHref(ymd, "day"))}
                 />
-              )}
-            </>
-          ) : (
+              </div>
+            )}
+          </section>
+
+          <section className={card}>
+            <MerchantAppointmentWizard
+              shopSlug={shopSlug}
+              stylists={stylists}
+              services={services}
+              defaultDateYmd={dateYmd}
+            />
+          </section>
+
+          <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
+            Staff use this page on your domain. Clients book at{" "}
+            <Link href="/" className="underline">
+              your shop homepage
+            </Link>
+            .
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-10 lg:grid-cols-5">
+          <section className="flex min-h-0 flex-col lg:col-span-3">
             <>
               <div className="flex items-center justify-between gap-3">
                 <h2 className={cardTitle}>Appointments</h2>
@@ -322,7 +346,10 @@ export function ScheduleApp(props: {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setPendingDelete(a.id)}
+                            onClick={() => {
+                              setDeleteScope("single");
+                              setPendingDelete(a);
+                            }}
                             className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/50"
                           >
                             Delete
@@ -334,97 +361,30 @@ export function ScheduleApp(props: {
                 </ul>
               )}
             </>
-          )}
-        </section>
+          </section>
 
-        <section className={isCalendar ? "lg:col-span-1" : "lg:col-span-2"}>
-          <div className="sticky top-8 space-y-8">
+          <section className="lg:col-span-2">
+            <div className="sticky top-8 space-y-8">
             <div className={card}>
-              <h2 className={cardTitle}>Walk-in</h2>
-              <form
-                action={createAction}
-                className="mt-3 flex flex-col gap-3"
-                key={`new-${appointments.length}-${dateYmd}`}
-              >
-                <input type="hidden" name="shopSlug" value={shopSlug} />
-                <input type="hidden" name="date" value={dateYmd} />
-                <label>
-                  <span className={labelUpper}>Client</span>
-                  <input name="clientName" required className={input} />
-                </label>
-                <label>
-                  <span className={labelUpper}>Phone (optional)</span>
-                  <input name="phone" type="tel" className={input} />
-                </label>
-                <label>
-                  <span className={labelUpper}>Stylist</span>
-                  <select
-                    name="stylistId"
-                    required
-                    value={walkInStylistId}
-                    onChange={(e) => setWalkInStylistId(e.target.value)}
-                    className={input}
-                  >
-                    {stylists.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className={labelUpper}>Service</span>
-                  <select
-                    name="serviceId"
-                    required
-                    value={walkInServiceId}
-                    onChange={(e) => setWalkInServiceId(e.target.value)}
-                    className={input}
-                  >
-                    {services.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} — {s.durationMinutes} min ({formatPrice(s.priceCents)})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <AppointmentSlotPicker
-                  shopSlug={shopSlug}
-                  stylistId={walkInStylistId}
-                  serviceId={walkInServiceId}
-                  date={dateYmd}
-                  time={walkInTime}
-                  onDateChange={() => {}}
-                  onTimeChange={setWalkInTime}
-                  fixedDate
-                />
-                <label>
-                  <span className={labelUpper}>Notes (optional)</span>
-                  <textarea name="notes" rows={2} className={input} />
-                </label>
-                {createState.error ? (
-                  <p className="text-sm text-red-600 dark:text-red-400">{createState.error}</p>
-                ) : null}
-                <button
-                  type="submit"
-                  disabled={createPending || !walkInTime}
-                  className={btn}
-                >
-                  {createPending ? "Saving…" : "Add appointment"}
-                </button>
-              </form>
+              <MerchantAppointmentWizard
+                shopSlug={shopSlug}
+                stylists={stylists}
+                services={services}
+                defaultDateYmd={dateYmd}
+              />
             </div>
 
-            <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
+            <p className={`text-center text-xs text-zinc-500 dark:text-zinc-400 ${isCalendar ? "mt-4" : ""}`}>
               Staff use this page on your domain. Clients book at{" "}
               <Link href="/" className="underline">
                 your shop homepage
               </Link>
               .
             </p>
-          </div>
-        </section>
-      </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       {editing ? (
         <div
@@ -448,6 +408,15 @@ export function ScheduleApp(props: {
                   name="clientName"
                   required
                   defaultValue={editing.clientName}
+                  className={input}
+                />
+              </label>
+              <label>
+                <span className={labelUpper}>Email</span>
+                <input
+                  name="email"
+                  type="email"
+                  defaultValue={editing.email ?? ""}
                   className={input}
                 />
               </label>
@@ -502,8 +471,34 @@ export function ScheduleApp(props: {
                 time={editTime}
                 onDateChange={setEditDate}
                 onTimeChange={setEditTime}
+                defaultFlexible={editFlexible}
                 excludeAppointmentId={editing.id}
               />
+              {editing.seriesId ? (
+                <fieldset className="space-y-2">
+                  <legend className={labelUpper}>Apply changes to</legend>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="seriesScope"
+                      value="single"
+                      checked={editSeriesScope === "single"}
+                      onChange={() => setEditSeriesScope("single")}
+                    />
+                    This appointment only
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="seriesScope"
+                      value="series"
+                      checked={editSeriesScope === "series"}
+                      onChange={() => setEditSeriesScope("series")}
+                    />
+                    Entire recurring series
+                  </label>
+                </fieldset>
+              ) : null}
               <label>
                 <span className={labelUpper}>Notes</span>
                 <textarea
@@ -523,7 +518,8 @@ export function ScheduleApp(props: {
                 <button
                   type="button"
                   onClick={() => {
-                    setPendingDelete(editing.id);
+                    setDeleteScope("single");
+                    setPendingDelete(editing);
                     setEditing(null);
                   }}
                   className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/50"
@@ -546,13 +542,44 @@ export function ScheduleApp(props: {
             <p className="text-sm text-zinc-900 dark:text-zinc-50">
               Delete this appointment permanently?
             </p>
+            {pendingDelete.seriesId ? (
+              <fieldset className="mt-3 space-y-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="deleteScope"
+                    value="single"
+                    checked={deleteScope === "single"}
+                    onChange={() => setDeleteScope("single")}
+                  />
+                  This appointment only
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="deleteScope"
+                    value="series"
+                    checked={deleteScope === "series"}
+                    onChange={() => setDeleteScope("series")}
+                  />
+                  Entire recurring series
+                </label>
+              </fieldset>
+            ) : null}
             <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setPendingDelete(null)} className={btn}>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingDelete(null);
+                  setDeleteScope("single");
+                }}
+                className={btn}
+              >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={() => onDelete(pendingDelete)}
+                onClick={() => onDelete(pendingDelete, deleteScope)}
                 className="rounded-lg border border-red-300 bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
               >
                 Delete

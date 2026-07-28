@@ -4,7 +4,6 @@ export const STOREFRONT_BLOCK_TYPES = [
   "services",
   "staff",
   "booking",
-  "booking_wizard",
   "contact",
   "content",
   "plans",
@@ -19,7 +18,6 @@ export const BUILTIN_STOREFRONT_BLOCKS: StorefrontBlockType[] = [
   "services",
   "staff",
   "booking",
-  "booking_wizard",
   "contact",
   "calendar_subscribe",
 ];
@@ -54,8 +52,7 @@ export const STOREFRONT_BLOCK_LABELS: Record<StorefrontBlockType, string> = {
   about: "About",
   services: "Services list",
   staff: "Staff / team",
-  booking: "Booking form",
-  booking_wizard: "Step-by-step booking",
+  booking: "Booking",
   contact: "Contact info",
   content: "Custom content",
   plans: "Membership plans",
@@ -67,8 +64,7 @@ export const STOREFRONT_BLOCK_DESCRIPTIONS: Record<StorefrontBlockType, string> 
   about: "About section from your storefront settings.",
   services: "List of bookable services and prices.",
   staff: "Team members with optional Instagram profiles.",
-  booking: "Online appointment booking form.",
-  booking_wizard: "Guided booking flow: staff, service, then date and time.",
+  booking: "Online appointment booking (form or step-by-step wizard).",
   contact: "Email, phone, and address from storefront settings.",
   content: "A custom text section you created in Content.",
   plans: "Subscription tiers, pricing, and what's included.",
@@ -86,6 +82,7 @@ export type StorefrontLayoutItem = {
   contentTitle: string | null;
   sortOrder: number;
   visible: boolean;
+  settings: Record<string, unknown> | null;
 };
 
 export function layoutItemLabel(item: StorefrontLayoutItem): string {

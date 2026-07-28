@@ -65,7 +65,11 @@ export function AdminBookPage(props: {
             <input name="clientName" required autoComplete="off" className={input} />
           </label>
           <label>
-            <span className={labelUpper}>Phone (optional)</span>
+            <span className={labelUpper}>Email</span>
+            <input name="email" type="email" className={input} />
+          </label>
+          <label>
+            <span className={labelUpper}>Phone</span>
             <input name="phone" type="tel" className={input} />
           </label>
           <label>
@@ -118,6 +122,9 @@ export function AdminBookPage(props: {
           {state.error ? (
             <p className="sm:col-span-2 text-sm text-red-600 dark:text-red-400">{state.error}</p>
           ) : null}
+          <p className="sm:col-span-2 text-xs text-zinc-500 dark:text-zinc-400">
+            Enter at least one contact method: email or phone.
+          </p>
           {state.ok ? (
             <p className="sm:col-span-2 text-sm text-green-700 dark:text-green-400">
               Appointment booked.{" "}

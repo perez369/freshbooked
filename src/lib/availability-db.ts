@@ -47,7 +47,12 @@ export async function getStylistAppointmentsForDay(
       startAt: { gte: start, lte: end },
       ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
     },
-    include: { service: { select: { durationMinutes: true } } },
+    select: {
+      id: true,
+      startAt: true,
+      isFlexible: true,
+      service: { select: { durationMinutes: true } },
+    },
     orderBy: { startAt: "asc" },
   });
 }

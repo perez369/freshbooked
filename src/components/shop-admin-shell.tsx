@@ -61,19 +61,11 @@ export function ShopAdminShell(props: {
                 <Link href="/admin/events" className={navLink}>
                   Events
                 </Link>
-                <Link href="/admin/content" className={navLink}>
-                  Content
-                </Link>
               </>
             ) : (
-              <>
-                <Link href="/admin/schedule" className={navLink}>
-                  Schedule
-                </Link>
-                <Link href="/admin/content" className={navLink}>
-                  Content
-                </Link>
-              </>
+              <Link href="/admin/schedule" className={navLink}>
+                Schedule
+              </Link>
             )}
             <Link href="/admin/storefront" className={navLink}>
               Storefront

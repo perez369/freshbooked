@@ -96,28 +96,6 @@ function ServicesGrid(props: { services: StorefrontService[] }) {
   );
 }
 
-function ServicesFullwidth(props: { services: StorefrontService[] }) {
-  return (
-    <ul className="mt-4 space-y-0">
-      {props.services.map((s, index) => (
-        <li
-          key={s.id}
-          className={`border-y border-zinc-200 px-4 py-6 first:border-t-0 last:border-b-0 dark:border-zinc-800 ${
-            index % 2 === 0 ? "bg-zinc-50 dark:bg-zinc-900/50" : "bg-white dark:bg-zinc-950"
-          }`}
-        >
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">{s.name}</h3>
-            <p className="text-sm sm:text-base">
-              <ServiceMeta service={s} />
-            </p>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export function StorefrontServicesBlock(props: {
   services: StorefrontService[];
   layout: ServicesLayout;
@@ -126,16 +104,11 @@ export function StorefrontServicesBlock(props: {
   const { services, layout, className = "" } = props;
   if (services.length === 0) return null;
 
-  const sectionClass =
-    layout === "FULLWIDTH" ? `overflow-hidden ${className}` : `${card} ${className}`;
-
   return (
-    <section className={sectionClass}>
+    <section className={`${card} ${className}`}>
       <h2 className={cardTitle}>Services</h2>
       {layout === "GRID" ? (
         <ServicesGrid services={services} />
-      ) : layout === "FULLWIDTH" ? (
-        <ServicesFullwidth services={services} />
       ) : (
         <ServicesList services={services} />
       )}

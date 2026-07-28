@@ -32,6 +32,7 @@ export type ScheduleViewMode = "list" | "day" | "week";
 const PX_PER_MINUTE = 1.1;
 const DEFAULT_START = 9 * 60;
 const DEFAULT_END = 17 * 60;
+const CALENDAR_BOTTOM_PADDING_PX = 18;
 
 const STYLIST_COLORS = [
   "border-sky-400/70 bg-sky-100 text-sky-950 dark:border-sky-600/60 dark:bg-sky-950/70 dark:text-sky-100",
@@ -186,11 +187,12 @@ function TimeGrid(props: {
     activeColumnKey,
   } = props;
 
-  const height = (gridEnd - gridStart) * PX_PER_MINUTE;
+  const contentHeight = (gridEnd - gridStart) * PX_PER_MINUTE;
+  const height = contentHeight + CALENDAR_BOTTOM_PADDING_PX;
   const marks = hourMarks(gridStart, gridEnd);
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+    <div>
       <div
         className="min-w-full"
         style={{
@@ -240,8 +242,8 @@ function TimeGrid(props: {
           {marks.map((m) => (
             <div
               key={m}
-              className="absolute right-1 -translate-y-1/2 text-[10px] font-medium text-zinc-500 dark:text-zinc-400"
-              style={{ top: (m - gridStart) * PX_PER_MINUTE }}
+              className="absolute right-1 text-[10px] font-medium text-zinc-500 dark:text-zinc-400"
+              style={{ top: (m - gridStart) * PX_PER_MINUTE + 2 }}
             >
               {formatHourLabel(m)}
             </div>
@@ -316,6 +318,14 @@ export function ScheduleCalendar(props: {
     onSelectDay,
   } = props;
 
+  function CalendarShell({ children }: { children: React.ReactNode }) {
+    return (
+      <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="overflow-x-auto overflow-y-hidden">{children}</div>
+      </div>
+    );
+  }
+
   if (view === "day") {
     const dayHours = hoursForYmd(dateYmd, shopHours, timeZone);
     const dayAppointments = appointments.filter(
@@ -343,16 +353,18 @@ export function ScheduleCalendar(props: {
         : [{ key: "_none", label: "No staff", closed: true }];
 
     return (
-      <TimeGrid
-        columns={columns}
-        appointmentsByColumn={byStylist}
-        gridStart={start}
-        gridEnd={end}
-        stylists={stylists}
-        timeZone={timeZone}
-        colorBy="stylist"
-        onSelect={onSelectAppointment}
-      />
+      <CalendarShell>
+        <TimeGrid
+          columns={columns}
+          appointmentsByColumn={byStylist}
+          gridStart={start}
+          gridEnd={end}
+          stylists={stylists}
+          timeZone={timeZone}
+          colorBy="stylist"
+          onSelect={onSelectAppointment}
+        />
+      </CalendarShell>
     );
   }
 
@@ -383,19 +395,21 @@ export function ScheduleCalendar(props: {
   });
 
   return (
-    <TimeGrid
-      columns={columns}
-      appointmentsByColumn={byDay}
-      gridStart={start}
-      gridEnd={end}
-      stylists={stylists}
-      timeZone={timeZone}
-      colorBy="stylist"
-      showStylistOnBlock
-      onSelect={onSelectAppointment}
-      onColumnHeaderClick={onSelectDay}
-      activeColumnKey={dateYmd}
-    />
+    <CalendarShell>
+      <TimeGrid
+        columns={columns}
+        appointmentsByColumn={byDay}
+        gridStart={start}
+        gridEnd={end}
+        stylists={stylists}
+        timeZone={timeZone}
+        colorBy="stylist"
+        showStylistOnBlock
+        onSelect={onSelectAppointment}
+        onColumnHeaderClick={onSelectDay}
+        activeColumnKey={dateYmd}
+      />
+    </CalendarShell>
   );
 }
 

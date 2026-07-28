@@ -23,9 +23,13 @@ function toRows(
   return appointments.map((a) => ({
     id: a.id,
     clientName: a.clientName,
+    email: a.email,
     phone: a.phone,
+    isFlexible: a.isFlexible,
     notes: a.notes,
     startAt: a.startAt.toISOString(),
+    seriesId: a.seriesId,
+    seriesIndex: a.seriesIndex,
     stylist: { id: a.stylist.id, name: a.stylist.name },
     service: {
       id: a.service.id,
