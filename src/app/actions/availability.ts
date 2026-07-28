@@ -185,6 +185,7 @@ export async function getAvailableAppointmentSlots(params: {
 
   // Waitlist slots: only the flexible appointment's exact start time.
   for (const apt of flexibleAppointments) {
+    if (!apt.email) continue;
     if (apt.service.durationMinutes < service.durationMinutes) continue;
     if (formatYmdInTimeZone(apt.startAt, timeZone) !== dateYmd) continue;
     const time = formatTimeInputInTimeZone(apt.startAt, timeZone);

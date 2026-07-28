@@ -23,6 +23,8 @@ export function AppointmentSlotPicker(props: {
   fixedDate?: boolean;
   excludeAppointmentId?: string;
   defaultFlexible?: boolean;
+  onSelectedSlotFlexibleChange?: (isFlexible: boolean) => void;
+  onFlexibleBookingChange?: (enabled: boolean) => void;
 }) {
   const {
     shopSlug,
@@ -36,6 +38,8 @@ export function AppointmentSlotPicker(props: {
     fixedDate = false,
     excludeAppointmentId,
     defaultFlexible = false,
+    onSelectedSlotFlexibleChange,
+    onFlexibleBookingChange,
   } = props;
 
   const [slots, setSlots] = useState<{ time: string; isFlexible: boolean }[]>([]);
@@ -46,6 +50,10 @@ export function AppointmentSlotPicker(props: {
   useEffect(() => {
     setIsFlexible(defaultFlexible);
   }, [defaultFlexible]);
+
+  useEffect(() => {
+    onFlexibleBookingChange?.(isFlexible);
+  }, [isFlexible, onFlexibleBookingChange]);
 
   useEffect(() => {
     if (!stylistId || !serviceId || !date || disabled) {
@@ -77,6 +85,10 @@ export function AppointmentSlotPicker(props: {
 
   const selectedSlot = slots.find((slot) => slot.time === time);
   const selectedIsFlexible = Boolean(selectedSlot?.isFlexible);
+
+  useEffect(() => {
+    onSelectedSlotFlexibleChange?.(selectedIsFlexible);
+  }, [onSelectedSlotFlexibleChange, selectedIsFlexible]);
 
   return (
     <div className="space-y-3">
@@ -141,7 +153,7 @@ export function AppointmentSlotPicker(props: {
           className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-400 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
           disabled={disabled}
         />
-        <span>Flexible - others can request to take this slot.</span>
+        <span>Waitlist enabled - others can request to take this slot.</span>
       </label>
       {selectedIsFlexible ? (
         <p className="text-xs text-yellow-700 dark:text-yellow-300">

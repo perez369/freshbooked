@@ -2,7 +2,11 @@
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { assertAppointmentSlotAvailable } from "@/app/actions/availability";
+import {
+  assertAppointmentSlotAvailable,
+  getAvailableAppointmentSlots,
+} from "@/app/actions/availability";
+import { createWaitlistRequest } from "@/app/actions/waitlist";
 import {
   computeWeeklySeriesStartTimesByEndDate,
   computeWeeklySeriesStartTimes,
@@ -17,6 +21,7 @@ import {
 } from "@/lib/customer-auth";
 import { addDaysYmd } from "@/lib/date-bounds";
 import { requireOwnerSession } from "@/lib/owner-auth";
+import { normalizeEmail } from "@/lib/platform-auth";
 import { prisma } from "@/lib/prisma";
 import { formatTimeInputInTimeZone, formatYmdInTimeZone } from "@/lib/timezone";
 
@@ -25,6 +30,7 @@ export type AppointmentFormState = {
   ok?: boolean;
   /** Set after a successful booking — client is sent here to change or cancel. */
   managePath?: string;
+  notice?: string;
 };
 
 export type SeriesScope = "single" | "series";
@@ -35,6 +41,49 @@ function hasContactMethod(email: string | null, phone: string | null) {
 
 function parseFlexibleFlag(formData: FormData) {
   return String(formData.get("isFlexible") ?? "") === "on";
+}
+
+async function assertUniqueCustomerContactInShop(params: {
+  shopId: string;
+  userId?: string | null;
+  email: string | null;
+  phone: string | null;
+}) {
+  const { shopId, userId = null, email, phone } = params;
+  const [byEmail, byPhone] = await Promise.all([
+    email
+      ? prisma.shopCustomerMembership.findFirst({
+          where: {
+            shopId,
+            customerEmail: email,
+            ...(userId ? { userId: { not: userId } } : {}),
+          },
+          select: { id: true, userId: true },
+        })
+      : Promise.resolve(null),
+    phone
+      ? prisma.shopCustomerMembership.findFirst({
+          where: {
+            shopId,
+            customerPhone: phone,
+            ...(userId ? { userId: { not: userId } } : {}),
+          },
+          select: { id: true, userId: true },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  if (byEmail && byPhone && byEmail.userId !== byPhone.userId) {
+    return { ok: false as const, error: "Email and phone belong to different customers in this shop." };
+  }
+
+  if (userId && (byEmail || byPhone)) {
+    return {
+      ok: false as const,
+      error: "That email or phone is already used by another customer in this shop.",
+    };
+  }
+  return { ok: true as const };
 }
 
 async function resolveShopFromSlug(slug: string) {
@@ -97,7 +146,8 @@ export async function createAppointment(
 ): Promise<AppointmentFormState> {
   const shopSlug = String(formData.get("shopSlug") ?? "").trim();
   const clientName = String(formData.get("clientName") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim() || null;
+  const emailRaw = String(formData.get("email") ?? "").trim() || null;
+  const email = emailRaw ? normalizeEmail(emailRaw) : null;
   const phone = String(formData.get("phone") ?? "").trim() || null;
   const notes = String(formData.get("notes") ?? "").trim() || null;
   const isFlexible = parseFlexibleFlag(formData);
@@ -146,6 +196,71 @@ export async function createAppointment(
   const startAt = dateFromYmdTime(date, time, shop.timezone);
   if (!startAt) return { error: "Invalid date or time." };
 
+  const available = await getAvailableAppointmentSlots({
+    shopSlug,
+    stylistId,
+    serviceId,
+    dateYmd: date,
+  });
+  if (available.error) return { error: available.error };
+  const selectedSlot = available.slotOptions.find((slot) => slot.time === time);
+  if (!selectedSlot) {
+    return { error: "That time is no longer available. Please pick another slot." };
+  }
+
+  if (selectedSlot.isFlexible) {
+    if (!email) {
+      return { error: "Waitlist requests require an email so we can notify you." };
+    }
+    if (recurrenceMode === "weekly") {
+      return { error: "Waitlist slots are only available for one-time appointments." };
+    }
+
+    const requestedService = await prisma.service.findFirst({
+      where: { id: serviceId, shopId: shop.id },
+      select: { durationMinutes: true },
+    });
+    if (!requestedService) return { error: "Invalid service." };
+
+    const sourceAppointment = await prisma.appointment.findFirst({
+      where: {
+        shopId: shop.id,
+        stylistId,
+        startAt,
+        isFlexible: true,
+        email: { not: null },
+        service: { durationMinutes: { gte: requestedService.durationMinutes } },
+      },
+      include: {
+        service: { select: { durationMinutes: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    if (!sourceAppointment) {
+      return { error: "That waitlist slot is no longer available." };
+    }
+
+    await createWaitlistRequest({
+      shopId: shop.id,
+      shopSlug: shop.slug,
+      shopName: shop.name,
+      shopTimeZone: shop.timezone,
+      sourceAppointmentId: sourceAppointment.id,
+      requesterName: clientName,
+      requesterEmail: email,
+      requesterPhone: phone,
+      requesterNotes: notes,
+      serviceId,
+      stylistId,
+      startAt,
+    });
+
+    return {
+      ok: true,
+      notice: "Waitlist request sent. You will be notified by email if it is approved.",
+    };
+  }
+
   let startTimes: Date[];
   try {
     startTimes =
@@ -190,8 +305,20 @@ export async function createAppointment(
   const customerSession = await getCustomerSession();
   const customerUserId =
     customerSession?.shopId === shop.id ? customerSession.userId : null;
+  const uniqueContact = await assertUniqueCustomerContactInShop({
+    shopId: shop.id,
+    userId: customerUserId,
+    email,
+    phone,
+  });
+  if (!uniqueContact.ok) return { error: uniqueContact.error };
+
   if (customerUserId) {
     await ensureShopCustomerMembership(shop.id, customerUserId);
+    await prisma.shopCustomerMembership.update({
+      where: { shopId_userId: { shopId: shop.id, userId: customerUserId } },
+      data: { customerEmail: email, customerPhone: phone },
+    });
   }
 
   try {
@@ -264,7 +391,8 @@ export async function updateAppointment(
   const shopSlug = String(formData.get("shopSlug") ?? "").trim();
   const id = String(formData.get("id") ?? "");
   const clientName = String(formData.get("clientName") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim() || null;
+  const emailRaw = String(formData.get("email") ?? "").trim() || null;
+  const email = emailRaw ? normalizeEmail(emailRaw) : null;
   const phone = String(formData.get("phone") ?? "").trim() || null;
   const notes = String(formData.get("notes") ?? "").trim() || null;
   const isFlexible = parseFlexibleFlag(formData);
@@ -295,6 +423,13 @@ export async function updateAppointment(
     include: { series: true },
   });
   if (!existing) return { error: "Appointment not found in this shop." };
+
+  const uniqueContact = await assertUniqueCustomerContactInShop({
+    shopId: shop.id,
+    email,
+    phone,
+  });
+  if (!uniqueContact.ok) return { error: uniqueContact.error };
 
   const okIds = await assertStylistAndServiceBelongToShop(
     shop.id,
@@ -427,7 +562,8 @@ export async function updateAppointmentByToken(
 ): Promise<AppointmentFormState> {
   const token = String(formData.get("manageToken") ?? "").trim();
   const clientName = String(formData.get("clientName") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim() || null;
+  const emailRaw = String(formData.get("email") ?? "").trim() || null;
+  const email = emailRaw ? normalizeEmail(emailRaw) : null;
   const phone = String(formData.get("phone") ?? "").trim() || null;
   const notes = String(formData.get("notes") ?? "").trim() || null;
   const isFlexible = parseFlexibleFlag(formData);
@@ -447,10 +583,27 @@ export async function updateAppointmentByToken(
     select: {
       id: true,
       shopId: true,
+      customerUserId: true,
       shop: { select: { slug: true, timezone: true } },
     },
   });
   if (!existing) return { error: "We couldn't find that reservation." };
+
+  const uniqueContact = await assertUniqueCustomerContactInShop({
+    shopId: existing.shopId,
+    userId: existing.customerUserId,
+    email,
+    phone,
+  });
+  if (!uniqueContact.ok) return { error: uniqueContact.error };
+
+  if (existing.customerUserId) {
+    await ensureShopCustomerMembership(existing.shopId, existing.customerUserId);
+    await prisma.shopCustomerMembership.update({
+      where: { shopId_userId: { shopId: existing.shopId, userId: existing.customerUserId } },
+      data: { customerEmail: email, customerPhone: phone },
+    });
+  }
 
   const okIds = await assertStylistAndServiceBelongToShop(
     existing.shopId,

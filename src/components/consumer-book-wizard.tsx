@@ -42,6 +42,8 @@ export function ConsumerBookWizard(props: {
   services: Service[];
   defaultDateYmd: string;
   defaultClientName?: string;
+  defaultEmail?: string;
+  defaultPhone?: string;
   preview?: boolean;
 }) {
   const {
@@ -50,6 +52,8 @@ export function ConsumerBookWizard(props: {
     services,
     defaultDateYmd,
     defaultClientName,
+    defaultEmail,
+    defaultPhone,
     preview = false,
   } = props;
   const router = useRouter();
@@ -59,12 +63,14 @@ export function ConsumerBookWizard(props: {
   const [date, setDate] = useState(defaultDateYmd);
   const [time, setTime] = useState("10:00");
   const [clientName, setClientName] = useState(defaultClientName ?? "");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState(defaultEmail ?? "");
+  const [phone, setPhone] = useState(defaultPhone ?? "");
   const [recurrenceMode, setRecurrenceMode] = useState<RecurrenceMode>("none");
   const [rangeMode, setRangeMode] = useState<WeeklyRecurrenceRangeMode>("count");
   const [occurrenceCount, setOccurrenceCount] = useState<RecurrenceOccurrenceCount>(4);
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
+  const [selectedWaitlistSlot, setSelectedWaitlistSlot] = useState(false);
+  const [waitlistEnabled, setWaitlistEnabled] = useState(false);
 
   const [state, action, pending] = useActionState(
     createAppointment,
@@ -190,6 +196,11 @@ export function ConsumerBookWizard(props: {
             time={time}
             onDateChange={setDate}
             onTimeChange={setTime}
+            onSelectedSlotFlexibleChange={(isFlexible) => {
+              setSelectedWaitlistSlot(isFlexible);
+              if (isFlexible) setRecurrenceMode("none");
+            }}
+            onFlexibleBookingChange={setWaitlistEnabled}
             disabled={preview}
           />
 
@@ -265,25 +276,41 @@ export function ConsumerBookWizard(props: {
 
       {step === "repeat" ? (
         <div className="mt-4">
-          <BookingRepeatStep
-            recurrenceMode={recurrenceMode}
-            rangeMode={rangeMode}
-            occurrenceCount={occurrenceCount}
-            recurrenceEndDate={recurrenceEndDate}
-            disabled={preview}
-            onRecurrenceModeChange={setRecurrenceMode}
-            onRangeModeChange={setRangeMode}
-            onOccurrenceCountChange={setOccurrenceCount}
-            onRecurrenceEndDateChange={setRecurrenceEndDate}
-            onBack={() => goBack("repeat")}
-            onNext={() => goNext("repeat")}
-            nextLabel="Next: Confirm"
-            canProceed={
-              recurrenceMode === "none" ||
-              rangeMode === "count" ||
-              Boolean(recurrenceEndDate)
-            }
-          />
+          {selectedWaitlistSlot ? (
+            <div className="space-y-4">
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                Waitlist slots can only be booked as one-time appointments.
+              </p>
+              <div className="flex justify-between gap-2 pt-2">
+                <button type="button" disabled={preview} onClick={() => goBack("repeat")} className={btnSm}>
+                  Back
+                </button>
+                <button type="button" disabled={preview} onClick={() => goNext("repeat")} className={btn}>
+                  Next: Confirm
+                </button>
+              </div>
+            </div>
+          ) : (
+            <BookingRepeatStep
+              recurrenceMode={recurrenceMode}
+              rangeMode={rangeMode}
+              occurrenceCount={occurrenceCount}
+              recurrenceEndDate={recurrenceEndDate}
+              disabled={preview}
+              onRecurrenceModeChange={setRecurrenceMode}
+              onRangeModeChange={setRangeMode}
+              onOccurrenceCountChange={setOccurrenceCount}
+              onRecurrenceEndDateChange={setRecurrenceEndDate}
+              onBack={() => goBack("repeat")}
+              onNext={() => goNext("repeat")}
+              nextLabel="Next: Confirm"
+              canProceed={
+                recurrenceMode === "none" ||
+                rangeMode === "count" ||
+                Boolean(recurrenceEndDate)
+              }
+            />
+          )}
         </div>
       ) : null}
 
@@ -297,14 +324,19 @@ export function ConsumerBookWizard(props: {
           <input type="hidden" name="clientName" value={clientName} />
           <input type="hidden" name="email" value={email} />
           <input type="hidden" name="phone" value={phone} />
-          <input type="hidden" name="recurrenceMode" value={recurrenceMode} />
-          {recurrenceMode === "weekly" && rangeMode === "count" ? (
+          <input type="hidden" name="isFlexible" value={waitlistEnabled ? "on" : ""} />
+          <input
+            type="hidden"
+            name="recurrenceMode"
+            value={selectedWaitlistSlot ? "none" : recurrenceMode}
+          />
+          {!selectedWaitlistSlot && recurrenceMode === "weekly" && rangeMode === "count" ? (
             <input type="hidden" name="occurrenceCount" value={occurrenceCount} />
           ) : null}
-          {recurrenceMode === "weekly" ? (
+          {!selectedWaitlistSlot && recurrenceMode === "weekly" ? (
             <input type="hidden" name="weeklyRangeMode" value={rangeMode} />
           ) : null}
-          {recurrenceMode === "weekly" && rangeMode === "end_date" ? (
+          {!selectedWaitlistSlot && recurrenceMode === "weekly" && rangeMode === "end_date" ? (
             <input type="hidden" name="recurrenceEndDate" value={recurrenceEndDate} />
           ) : null}
 
@@ -325,6 +357,9 @@ export function ConsumerBookWizard(props: {
 
           {state.error ? (
             <p className="text-sm text-red-600 dark:text-red-400">{state.error}</p>
+          ) : null}
+          {state.notice ? (
+            <p className="text-sm text-green-700 dark:text-green-400">{state.notice}</p>
           ) : null}
 
           <div className="flex justify-between gap-2 pt-2">

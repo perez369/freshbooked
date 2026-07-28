@@ -148,6 +148,7 @@ export function CustomerAccountPage(props: {
   timeZone: string;
   customerName: string;
   customerEmail: string;
+  customerPhone: string | null;
   subscription: SubscriptionInfo;
   plans: PlanOption[];
   appointments: AppointmentRow[];
@@ -162,6 +163,7 @@ export function CustomerAccountPage(props: {
     timeZone,
     customerName,
     customerEmail,
+    customerPhone,
     subscription,
     plans,
     appointments,
@@ -224,6 +226,17 @@ export function CustomerAccountPage(props: {
               value={customerEmail}
               readOnly
               className={`${input} opacity-80`}
+            />
+          </label>
+          <label className="block">
+            <span className={labelUpper}>Phone</span>
+            <input
+              name="phone"
+              type="tel"
+              defaultValue={customerPhone ?? ""}
+              autoComplete="tel"
+              className={input}
+              placeholder="(555) 555-5555"
             />
           </label>
           {profileState.error ? (

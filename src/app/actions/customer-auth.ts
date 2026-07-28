@@ -102,10 +102,20 @@ export async function updateCustomerProfile(
   }
 
   const name = String(formData.get("name") ?? "").trim();
+  const phone = String(formData.get("phone") ?? "").trim() || null;
   if (!name) return { error: "Name is required." };
   if (name.length > 80) return { error: "Name is too long." };
+  if (phone && phone.length > 30) return { error: "Phone number is too long." };
 
   try {
+    await prisma.shopCustomerMembership.update({
+      where: { shopId_userId: { shopId: ctx.shop.id, userId: session.userId } },
+      data: {
+        customerEmail: session.email,
+        customerPhone: phone,
+      },
+    });
+
     const user = await prisma.user.update({
       where: { id: session.userId },
       data: { name },
@@ -114,7 +124,15 @@ export async function updateCustomerProfile(
     await createCustomerSession(user.id, ctx.shop.id, user.email, user.name);
     revalidateCustomerPaths();
     return { ok: true };
-  } catch {
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "P2002"
+    ) {
+      return { error: "That email or phone is already used by another customer in this shop." };
+    }
     return { error: "Could not save your profile." };
   }
 }

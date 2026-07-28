@@ -26,6 +26,8 @@ export type StorefrontPlanPreview = {
 export type StorefrontMember = {
   signedIn: boolean;
   customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
   subscribedPlanId: string | null;
   subscribedPlanName: string | null;
   accountHref: string;
@@ -57,10 +59,17 @@ export type StorefrontPreviewData = {
 export async function getStorefrontPreviewData(
   shopId: string,
   shop: { name: string; slug: string; tagline: string | null },
-  options?: { customerUserId?: string | null; customerName?: string | null },
+  options?: {
+    customerUserId?: string | null;
+    customerName?: string | null;
+    customerEmail?: string | null;
+    customerPhone?: string | null;
+  },
 ): Promise<StorefrontPreviewData> {
   const customerUserId = options?.customerUserId ?? null;
   const customerName = options?.customerName ?? null;
+  const customerEmail = options?.customerEmail ?? null;
+  const customerPhone = options?.customerPhone ?? null;
 
   const [services, stylists, settings, contentBlocks, plans, subscription] =
     await Promise.all([
@@ -149,6 +158,8 @@ export async function getStorefrontPreviewData(
     member: {
       signedIn: Boolean(customerUserId),
       customerName: customerUserId ? customerName : null,
+      customerEmail: customerUserId ? customerEmail : null,
+      customerPhone: customerUserId ? customerPhone : null,
       subscribedPlanId,
       subscribedPlanName: subscription?.plan.name ?? null,
       accountHref: "/account",

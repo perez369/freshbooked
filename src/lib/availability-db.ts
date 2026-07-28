@@ -51,6 +51,7 @@ export async function getStylistAppointmentsForDay(
       id: true,
       startAt: true,
       isFlexible: true,
+      email: true,
       service: { select: { durationMinutes: true } },
     },
     orderBy: { startAt: "asc" },

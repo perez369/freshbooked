@@ -75,6 +75,7 @@ model Shop {
   stylists      Stylist[]
   services      Service[]
   appointments       Appointment[]
+  waitlistRequests   AppointmentWaitlistRequest[]
   appointmentSeries  AppointmentSeries[]
   contentBlocks ShopContentBlock[]
   contentPlans  ContentPlan[]
@@ -116,11 +117,15 @@ model ShopCustomerMembership {
   shop              Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   userId            String
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customerEmail     String?
+  customerPhone     String?
   calendarFeedToken String   @unique
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   @@unique([shopId, userId])
+  @@unique([shopId, customerEmail])
+  @@unique([shopId, customerPhone])
   @@index([userId])
 }
 
@@ -253,6 +258,7 @@ model Stylist {
   instagramUsername       String?
   instagramProfileImageUrl String?
   appointments            Appointment[]
+  waitlistRequests        AppointmentWaitlistRequest[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
@@ -281,6 +287,7 @@ model Service {
   priceCents      Int           @default(0)
   imageUrl        String?
   appointments    Appointment[]
+  waitlistRequests AppointmentWaitlistRequest[]
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -319,6 +326,7 @@ model Appointment {
   seriesId       String?
   series         AppointmentSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
   seriesIndex    Int?
+  waitlistRequests AppointmentWaitlistRequest[]
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
 
@@ -326,6 +334,33 @@ model Appointment {
   @@index([customerUserId, startAt])
   @@index([startAt])
   @@index([seriesId])
+}
+
+model AppointmentWaitlistRequest {
+  id                  String      @id @default(cuid())
+  shopId              String
+  shop                Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  sourceAppointmentId String?
+  sourceAppointment   Appointment? @relation(fields: [sourceAppointmentId], references: [id], onDelete: SetNull)
+  serviceId           String
+  service             Service     @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  stylistId           String
+  stylist             Stylist     @relation(fields: [stylistId], references: [id], onDelete: Restrict)
+  requestToken        String      @unique
+  requesterName       String
+  requesterEmail      String?
+  requesterPhone      String?
+  requesterNotes      String?
+  startAt             DateTime
+  status              String      @default("pending")
+  resolvedAt          DateTime?
+  resolvedAppointmentId String?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  @@index([shopId, status])
+  @@index([sourceAppointmentId, status])
+  @@index([startAt])
 }
 
 model PlatformLoginCode {

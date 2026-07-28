@@ -122,6 +122,9 @@ export function AdminBookPage(props: {
           {state.error ? (
             <p className="sm:col-span-2 text-sm text-red-600 dark:text-red-400">{state.error}</p>
           ) : null}
+          {state.notice ? (
+            <p className="sm:col-span-2 text-sm text-green-700 dark:text-green-400">{state.notice}</p>
+          ) : null}
           <p className="sm:col-span-2 text-xs text-zinc-500 dark:text-zinc-400">
             Enter at least one contact method: email or phone.
           </p>

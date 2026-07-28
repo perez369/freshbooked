@@ -36,6 +36,8 @@ export function ConsumerBookPanel(props: {
   services: Service[];
   defaultDateYmd: string;
   defaultClientName?: string;
+  defaultEmail?: string;
+  defaultPhone?: string;
   preview?: boolean;
 }) {
   const {
@@ -44,6 +46,8 @@ export function ConsumerBookPanel(props: {
     services,
     defaultDateYmd,
     defaultClientName,
+    defaultEmail,
+    defaultPhone,
     preview = false,
   } = props;
   const router = useRouter();
@@ -55,6 +59,7 @@ export function ConsumerBookPanel(props: {
   const [rangeMode, setRangeMode] = useState<WeeklyRecurrenceRangeMode>("count");
   const [occurrenceCount, setOccurrenceCount] = useState<RecurrenceOccurrenceCount>(4);
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
+  const [selectedWaitlistSlot, setSelectedWaitlistSlot] = useState(false);
   const [state, action, pending] = useActionState(
     createAppointment,
     {} as AppointmentFormState,
@@ -134,11 +139,23 @@ export function ConsumerBookPanel(props: {
           </label>
           <label>
             <span className={labelUpper}>Email</span>
-            <input name="email" type="email" autoComplete="email" className={input} />
+            <input
+              name="email"
+              type="email"
+              autoComplete="email"
+              defaultValue={defaultEmail ?? ""}
+              className={input}
+            />
           </label>
           <label>
             <span className={labelUpper}>Phone</span>
-            <input name="phone" type="tel" autoComplete="tel" className={input} />
+            <input
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              defaultValue={defaultPhone ?? ""}
+              className={input}
+            />
           </label>
           <label>
             <span className={labelUpper}>Stylist</span>
@@ -182,80 +199,98 @@ export function ConsumerBookPanel(props: {
           time={time}
           onDateChange={setDate}
           onTimeChange={setTime}
+          onSelectedSlotFlexibleChange={(isFlexible) => {
+            setSelectedWaitlistSlot(isFlexible);
+            if (isFlexible) {
+              setRecurrenceMode("none");
+            }
+          }}
         />
 
         <div className="space-y-3">
           <p className={labelUpper}>Repeat</p>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            <li>
-              <SelectionCard
-                title="One time"
-                subtitle="Single appointment"
-                selected={recurrenceMode === "none"}
-                onClick={() => setRecurrenceMode("none")}
-              />
-            </li>
-            <li>
-              <SelectionCard
-                title="Weekly"
-                subtitle="Same day and time each week"
-                selected={recurrenceMode === "weekly"}
-                onClick={() => setRecurrenceMode("weekly")}
-              />
-            </li>
-          </ul>
-          {recurrenceMode === "weekly" ? (
-            <div className="space-y-3">
+          {selectedWaitlistSlot ? (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Waitlist slots can only be booked as one-time appointments.
+            </p>
+          ) : (
+            <>
               <ul className="grid gap-2 sm:grid-cols-2">
                 <li>
                   <SelectionCard
-                    title="How many weeks"
-                    subtitle="Pick 4, 8, or 12 weeks"
-                    selected={rangeMode === "count"}
-                    onClick={() => setRangeMode("count")}
+                    title="One time"
+                    subtitle="Single appointment"
+                    selected={recurrenceMode === "none"}
+                    onClick={() => setRecurrenceMode("none")}
                   />
                 </li>
                 <li>
                   <SelectionCard
-                    title="Set end date"
-                    subtitle="Repeat weekly until a date"
-                    selected={rangeMode === "end_date"}
-                    onClick={() => setRangeMode("end_date")}
+                    title="Weekly"
+                    subtitle="Same day and time each week"
+                    selected={recurrenceMode === "weekly"}
+                    onClick={() => setRecurrenceMode("weekly")}
                   />
                 </li>
               </ul>
-              {rangeMode === "count" ? (
-                <div className="grid grid-cols-3 gap-2">
-                  {([4, 8, 12] as const).map((count) => (
-                    <SelectionCard
-                      key={count}
-                      title={`${count} weeks`}
-                      selected={occurrenceCount === count}
-                      onClick={() => setOccurrenceCount(count)}
-                    />
-                  ))}
+              {recurrenceMode === "weekly" ? (
+                <div className="space-y-3">
+                  <ul className="grid gap-2 sm:grid-cols-2">
+                    <li>
+                      <SelectionCard
+                        title="How many weeks"
+                        subtitle="Pick 4, 8, or 12 weeks"
+                        selected={rangeMode === "count"}
+                        onClick={() => setRangeMode("count")}
+                      />
+                    </li>
+                    <li>
+                      <SelectionCard
+                        title="Set end date"
+                        subtitle="Repeat weekly until a date"
+                        selected={rangeMode === "end_date"}
+                        onClick={() => setRangeMode("end_date")}
+                      />
+                    </li>
+                  </ul>
+                  {rangeMode === "count" ? (
+                    <div className="grid grid-cols-3 gap-2">
+                      {([4, 8, 12] as const).map((count) => (
+                        <SelectionCard
+                          key={count}
+                          title={`${count} weeks`}
+                          selected={occurrenceCount === count}
+                          onClick={() => setOccurrenceCount(count)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <label>
+                      <span className={labelUpper}>End date</span>
+                      <input
+                        type="date"
+                        value={recurrenceEndDate}
+                        onChange={(e) => setRecurrenceEndDate(e.target.value)}
+                        className={input}
+                      />
+                    </label>
+                  )}
                 </div>
-              ) : (
-                <label>
-                  <span className={labelUpper}>End date</span>
-                  <input
-                    type="date"
-                    value={recurrenceEndDate}
-                    onChange={(e) => setRecurrenceEndDate(e.target.value)}
-                    className={input}
-                  />
-                </label>
-              )}
-            </div>
-          ) : null}
-          <input type="hidden" name="recurrenceMode" value={recurrenceMode} />
-          {recurrenceMode === "weekly" && rangeMode === "count" ? (
+              ) : null}
+            </>
+          )}
+          <input
+            type="hidden"
+            name="recurrenceMode"
+            value={selectedWaitlistSlot ? "none" : recurrenceMode}
+          />
+          {!selectedWaitlistSlot && recurrenceMode === "weekly" && rangeMode === "count" ? (
             <input type="hidden" name="occurrenceCount" value={occurrenceCount} />
           ) : null}
-          {recurrenceMode === "weekly" ? (
+          {!selectedWaitlistSlot && recurrenceMode === "weekly" ? (
             <input type="hidden" name="weeklyRangeMode" value={rangeMode} />
           ) : null}
-          {recurrenceMode === "weekly" && rangeMode === "end_date" ? (
+          {!selectedWaitlistSlot && recurrenceMode === "weekly" && rangeMode === "end_date" ? (
             <input type="hidden" name="recurrenceEndDate" value={recurrenceEndDate} />
           ) : null}
         </div>
@@ -268,12 +303,22 @@ export function ConsumerBookPanel(props: {
         {state.error ? (
           <p className="text-sm text-red-600 dark:text-red-400">{state.error}</p>
         ) : null}
+        {state.notice ? (
+          <p className="text-sm text-green-700 dark:text-green-400">{state.notice}</p>
+        ) : null}
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           Add at least an email or phone so we can reach you.
         </p>
         <button
           type="submit"
-          disabled={pending || !time || (recurrenceMode === "weekly" && rangeMode === "end_date" && !recurrenceEndDate)}
+          disabled={
+            pending ||
+            !time ||
+            (!selectedWaitlistSlot &&
+              recurrenceMode === "weekly" &&
+              rangeMode === "end_date" &&
+              !recurrenceEndDate)
+          }
           className={btn}
         >
           {pending ? "Booking…" : "Book appointment"}

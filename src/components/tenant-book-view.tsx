@@ -3,6 +3,7 @@ import { getCustomerSession } from "@/lib/customer-auth";
 import type { StorefrontBlockType } from "@/lib/storefront-blocks";
 import { getStorefrontPreviewData } from "@/lib/storefront-preview-data";
 import { getVisibleStorefrontLayout } from "@/lib/storefront-layout-db";
+import { prisma } from "@/lib/prisma";
 
 export async function TenantBookView(props: {
   shopId: string;
@@ -17,12 +18,27 @@ export async function TenantBookView(props: {
     customerSession?.shopId === shopId ? customerSession.userId : null;
   const customerName =
     customerSession?.shopId === shopId ? customerSession.name : null;
+  const customerEmail =
+    customerSession?.shopId === shopId ? customerSession.email : null;
+
+  const membership =
+    customerUserId
+      ? await prisma.shopCustomerMembership.findUnique({
+          where: { shopId_userId: { shopId, userId: customerUserId } },
+          select: { customerPhone: true },
+        })
+      : null;
 
   const [previewData, layoutBlocks] = await Promise.all([
     getStorefrontPreviewData(
       shopId,
       { name: shopName, slug: shopSlug, tagline: shopTagline },
-      { customerUserId, customerName },
+      {
+        customerUserId,
+        customerName,
+        customerEmail,
+        customerPhone: membership?.customerPhone ?? null,
+      },
     ),
     getVisibleStorefrontLayout(shopId),
   ]);

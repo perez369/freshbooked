@@ -148,10 +148,17 @@ export async function ensureShopCustomerMembership(shopId: string, userId: strin
   });
   if (existing) return existing;
 
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true },
+  });
+  const customerEmail = user ? normalizeEmail(user.email) : null;
+
   return prisma.shopCustomerMembership.create({
     data: {
       shopId,
       userId,
+      customerEmail,
       calendarFeedToken: generateCalendarFeedToken(),
     },
   });

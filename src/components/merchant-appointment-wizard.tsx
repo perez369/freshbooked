@@ -56,6 +56,8 @@ export function MerchantAppointmentWizard(props: {
   const [rangeMode, setRangeMode] = useState<WeeklyRecurrenceRangeMode>("count");
   const [occurrenceCount, setOccurrenceCount] = useState<RecurrenceOccurrenceCount>(4);
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
+  const [selectedWaitlistSlot, setSelectedWaitlistSlot] = useState(false);
+  const [waitlistEnabled, setWaitlistEnabled] = useState(false);
 
   const [state, action, pending] = useActionState(
     createAppointment,
@@ -188,6 +190,11 @@ export function MerchantAppointmentWizard(props: {
             time={time}
             onDateChange={setDate}
             onTimeChange={setTime}
+            onSelectedSlotFlexibleChange={(isFlexible) => {
+              setSelectedWaitlistSlot(isFlexible);
+              if (isFlexible) setRecurrenceMode("none");
+            }}
+            onFlexibleBookingChange={setWaitlistEnabled}
           />
           <div className="flex justify-between gap-2 pt-2">
             <button type="button" onClick={() => goBack("datetime")} className={btnSm}>
@@ -250,23 +257,39 @@ export function MerchantAppointmentWizard(props: {
 
       {step === "repeat" ? (
         <div className="mt-4">
-          <BookingRepeatStep
-            recurrenceMode={recurrenceMode}
-            rangeMode={rangeMode}
-            occurrenceCount={occurrenceCount}
-            recurrenceEndDate={recurrenceEndDate}
-            onRecurrenceModeChange={setRecurrenceMode}
-            onRangeModeChange={setRangeMode}
-            onOccurrenceCountChange={setOccurrenceCount}
-            onRecurrenceEndDateChange={setRecurrenceEndDate}
-            onBack={() => goBack("repeat")}
-            onNext={() => goNext("repeat")}
-            canProceed={
-              recurrenceMode === "none" ||
-              rangeMode === "count" ||
-              Boolean(recurrenceEndDate)
-            }
-          />
+          {selectedWaitlistSlot ? (
+            <div className="space-y-4">
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                Waitlist slots can only be booked as one-time appointments.
+              </p>
+              <div className="flex justify-between gap-2 pt-2">
+                <button type="button" onClick={() => goBack("repeat")} className={btnSm}>
+                  Back
+                </button>
+                <button type="button" onClick={() => goNext("repeat")} className={btnSm}>
+                  Next
+                </button>
+              </div>
+            </div>
+          ) : (
+            <BookingRepeatStep
+              recurrenceMode={recurrenceMode}
+              rangeMode={rangeMode}
+              occurrenceCount={occurrenceCount}
+              recurrenceEndDate={recurrenceEndDate}
+              onRecurrenceModeChange={setRecurrenceMode}
+              onRangeModeChange={setRangeMode}
+              onOccurrenceCountChange={setOccurrenceCount}
+              onRecurrenceEndDateChange={setRecurrenceEndDate}
+              onBack={() => goBack("repeat")}
+              onNext={() => goNext("repeat")}
+              canProceed={
+                recurrenceMode === "none" ||
+                rangeMode === "count" ||
+                Boolean(recurrenceEndDate)
+              }
+            />
+          )}
         </div>
       ) : null}
 
@@ -280,14 +303,19 @@ export function MerchantAppointmentWizard(props: {
           <input type="hidden" name="clientName" value={clientName} />
           <input type="hidden" name="email" value={email} />
           <input type="hidden" name="phone" value={phone} />
-          <input type="hidden" name="recurrenceMode" value={recurrenceMode} />
-          {recurrenceMode === "weekly" && rangeMode === "count" ? (
+          <input type="hidden" name="isFlexible" value={waitlistEnabled ? "on" : ""} />
+          <input
+            type="hidden"
+            name="recurrenceMode"
+            value={selectedWaitlistSlot ? "none" : recurrenceMode}
+          />
+          {!selectedWaitlistSlot && recurrenceMode === "weekly" && rangeMode === "count" ? (
             <input type="hidden" name="occurrenceCount" value={occurrenceCount} />
           ) : null}
-          {recurrenceMode === "weekly" ? (
+          {!selectedWaitlistSlot && recurrenceMode === "weekly" ? (
             <input type="hidden" name="weeklyRangeMode" value={rangeMode} />
           ) : null}
-          {recurrenceMode === "weekly" && rangeMode === "end_date" ? (
+          {!selectedWaitlistSlot && recurrenceMode === "weekly" && rangeMode === "end_date" ? (
             <input type="hidden" name="recurrenceEndDate" value={recurrenceEndDate} />
           ) : null}
 
@@ -306,6 +334,9 @@ export function MerchantAppointmentWizard(props: {
 
           {state.error ? (
             <p className="text-sm text-red-600 dark:text-red-400">{state.error}</p>
+          ) : null}
+          {state.notice ? (
+            <p className="text-sm text-green-700 dark:text-green-400">{state.notice}</p>
           ) : null}
 
           <div className="flex justify-between gap-2 pt-2">

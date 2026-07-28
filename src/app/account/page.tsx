@@ -66,6 +66,7 @@ export default async function AccountPage() {
         timeZone={ctx.shop.timezone}
         customerName={session.name}
         customerEmail={session.email}
+        customerPhone={membership.customerPhone}
         subscription={
           subscription
             ? {
@@ -109,6 +110,7 @@ export default async function AccountPage() {
       timeZone={ctx.shop.timezone}
       customerName={session.name}
       customerEmail={session.email}
+      customerPhone={membership.customerPhone}
       subscription={null}
       plans={[]}
       appointments={appointments.map((a) => ({

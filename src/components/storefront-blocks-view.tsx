@@ -156,6 +156,8 @@ export function StorefrontBlocksView(props: StorefrontBlocksViewProps) {
               services: data.services,
               defaultDateYmd: data.defaultDateYmd,
               defaultClientName: data.member.customerName ?? undefined,
+              defaultEmail: data.member.customerEmail ?? undefined,
+              defaultPhone: data.member.customerPhone ?? undefined,
               preview,
             };
             return wrapBlock(
