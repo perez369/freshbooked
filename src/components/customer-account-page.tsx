@@ -15,6 +15,7 @@ import {
 } from "@/app/actions/subscriptions";
 import { PLAN_INTERVAL_LABELS, type PlanInterval } from "@/lib/merchant-types";
 import { CalendarSubscribeButtons } from "@/components/calendar-subscribe-buttons";
+import { PlanSubscribeCheckout } from "@/components/plan-subscribe-checkout";
 import {
   badge,
   btn,
@@ -41,7 +42,17 @@ type PlanOption = {
 type SubscriptionInfo = {
   id: string;
   calendarFeedToken: string;
+  status: string;
+  cancelAtPeriodEnd: boolean;
+  currentPeriodEnd: string | null;
   plan: PlanOption;
+} | null;
+
+type PaymentsConfig = {
+  connected: boolean;
+  applicationId: string | null;
+  locationId: string | null;
+  scriptSrc: string;
 } | null;
 
 type AppointmentRow = {
@@ -83,24 +94,24 @@ function CalendarFeedSection(props: {
   feedKind: "appointments" | "events";
   calendarName: string;
 }) {
-  const { shopName, feedUrl, webcalUrl, feedKind, calendarName } = props;
+  const { shopName, feedUrl, webcalUrl, calendarName } = props;
   const [, startTransition] = useTransition();
 
   return (
-    <div className="mt-6 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+    <div className="mt-6 border-t border-zinc-100 pt-5 dark:border-zinc-800">
       <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Calendar feed</h3>
-      <p className={cardText}>
+      <p className={`${cardText} mt-1.5`}>
         Subscribe in Apple Calendar, Google Calendar, or Outlook. New appointments and events from{" "}
         {shopName} appear automatically.
       </p>
       {feedUrl && webcalUrl ? (
-        <div className="mt-3 space-y-3">
+        <div className="mt-5 space-y-5">
           <CalendarSubscribeButtons
             feedUrl={feedUrl}
             webcalUrl={webcalUrl}
             calendarName={calendarName}
           />
-          <label>
+          <label className="block">
             <span className={labelUpper}>Feed URL</span>
             <input
               readOnly
@@ -109,7 +120,7 @@ function CalendarFeedSection(props: {
               onFocus={(e) => e.target.select()}
             />
           </label>
-          <div className="flex flex-wrap gap-2">
+          <div className="space-y-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
             <button
               type="button"
               className={btnSm}
@@ -121,10 +132,10 @@ function CalendarFeedSection(props: {
             >
               Reset feed link
             </button>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Resetting the link invalidates the old one — re-add the new URL in your calendar app.
+            </p>
           </div>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Resetting the link invalidates the old one — re-add the new URL in your calendar app.
-          </p>
         </div>
       ) : null}
     </div>
@@ -143,6 +154,7 @@ export function CustomerAccountPage(props: {
   feedUrl: string | null;
   webcalUrl: string | null;
   feedKind: "appointments" | "events";
+  payments: PaymentsConfig;
 }) {
   const {
     mode,
@@ -156,6 +168,7 @@ export function CustomerAccountPage(props: {
     feedUrl,
     webcalUrl,
     feedKind,
+    payments,
   } = props;
 
   const [subscribeState, subscribeAction, subscribePending] = useActionState(
@@ -192,8 +205,8 @@ export function CustomerAccountPage(props: {
         <p className={cardText}>
           This name is used on your bookings and membership at {shopName}.
         </p>
-        <form action={profileAction} className="mt-3 flex max-w-md flex-col gap-3">
-          <label>
+        <form action={profileAction} className="mt-4 flex max-w-md flex-col gap-4">
+          <label className="block">
             <span className={labelUpper}>Your name</span>
             <input
               name="name"
@@ -204,7 +217,7 @@ export function CustomerAccountPage(props: {
               placeholder="Alex"
             />
           </label>
-          <label>
+          <label className="block">
             <span className={labelUpper}>Email</span>
             <input
               type="email"
@@ -268,11 +281,28 @@ export function CustomerAccountPage(props: {
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className={cardTitle}>Current plan</h2>
                 <span className={badge}>{subscription.plan.name}</span>
+                {subscription.status === "past_due" ? (
+                  <span className={badge}>Past due</span>
+                ) : null}
+                {subscription.cancelAtPeriodEnd ? (
+                  <span className={badge}>Cancels at period end</span>
+                ) : null}
               </div>
               <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
                 {formatPrice(subscription.plan.priceCents)}{" "}
                 {intervalLabel(subscription.plan.interval)}
               </p>
+              {subscription.currentPeriodEnd ? (
+                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                  {subscription.cancelAtPeriodEnd ? "Access until" : "Renews"}{" "}
+                  {new Date(subscription.currentPeriodEnd).toLocaleDateString("en-US", {
+                    timeZone,
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                </p>
+              ) : null}
               {subscription.plan.description ? (
                 <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
                   {subscription.plan.description}
@@ -287,21 +317,28 @@ export function CustomerAccountPage(props: {
                 calendarName={shopName}
               />
 
-              <form
-                action={cancelAction}
-                className="mt-6 border-t border-zinc-100 pt-4 dark:border-zinc-800"
-              >
-                <button
-                  type="submit"
-                  disabled={cancelPending}
-                  className="text-sm text-red-600 hover:underline dark:text-red-400"
+              {!subscription.cancelAtPeriodEnd ? (
+                <form
+                  action={cancelAction}
+                  className="mt-6 border-t border-zinc-100 pt-5 dark:border-zinc-800"
                 >
-                  {cancelPending ? "Canceling…" : "Cancel membership"}
-                </button>
-                {cancelState.error ? (
-                  <p className="mt-2 text-sm text-red-600 dark:text-red-400">{cancelState.error}</p>
-                ) : null}
-              </form>
+                  <button
+                    type="submit"
+                    disabled={cancelPending}
+                    className="text-sm text-red-600 hover:underline dark:text-red-400"
+                  >
+                    {cancelPending ? "Canceling…" : "Cancel membership"}
+                  </button>
+                  {cancelState.error ? (
+                    <p className="mt-2 text-sm text-red-600 dark:text-red-400">{cancelState.error}</p>
+                  ) : null}
+                  {cancelState.ok ? (
+                    <p className="mt-2 text-sm text-green-700 dark:text-green-400">
+                      Cancellation scheduled.
+                    </p>
+                  ) : null}
+                </form>
+              ) : null}
             </section>
           ) : (
             <section className={card}>
@@ -329,6 +366,8 @@ export function CustomerAccountPage(props: {
               <ul className="grid gap-3 sm:grid-cols-2">
                 {plans.map((plan) => {
                   const isCurrent = subscription?.plan.id === plan.id;
+                  const priceLabel = `${formatPrice(plan.priceCents)} ${intervalLabel(plan.interval)}`;
+                  const paid = plan.priceCents > 0;
                   return (
                     <li
                       key={plan.id}
@@ -338,25 +377,45 @@ export function CustomerAccountPage(props: {
                         <p className="font-semibold text-zinc-900 dark:text-zinc-50">{plan.name}</p>
                         {isCurrent ? <span className={badge}>Current</span> : null}
                       </div>
-                      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-                        {formatPrice(plan.priceCents)} {intervalLabel(plan.interval)}
-                      </p>
+                      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{priceLabel}</p>
                       {plan.description ? (
                         <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
                           {plan.description}
                         </p>
                       ) : null}
                       {!isCurrent ? (
-                        <form action={subscribeAction} className="mt-3">
-                          <input type="hidden" name="planId" value={plan.id} />
-                          <button type="submit" disabled={subscribePending} className={btn}>
-                            {subscribePending
-                              ? "Saving…"
-                              : subscription
-                                ? "Switch to this plan"
-                                : "Subscribe"}
-                          </button>
-                        </form>
+                        paid ? (
+                          payments?.connected &&
+                          payments.applicationId &&
+                          payments.locationId ? (
+                            <PlanSubscribeCheckout
+                              planId={plan.id}
+                              planName={plan.name}
+                              priceLabel={priceLabel}
+                              applicationId={payments.applicationId}
+                              locationId={payments.locationId}
+                              scriptSrc={payments.scriptSrc}
+                              buttonLabel={
+                                subscription ? "Switch to this plan" : "Subscribe"
+                              }
+                            />
+                          ) : (
+                            <p className="mt-4 text-sm text-amber-700 dark:text-amber-400">
+                              Payments are not set up for this shop yet. Check back soon.
+                            </p>
+                          )
+                        ) : (
+                          <form action={subscribeAction} className="mt-4">
+                            <input type="hidden" name="planId" value={plan.id} />
+                            <button type="submit" disabled={subscribePending} className={btn}>
+                              {subscribePending
+                                ? "Saving…"
+                                : subscription
+                                  ? "Switch to this plan"
+                                  : "Subscribe"}
+                            </button>
+                          </form>
+                        )
                       ) : null}
                     </li>
                   );

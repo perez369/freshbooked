@@ -51,7 +51,7 @@ export function CalendarSubscribePage(props: {
                 Choose your calendar app. New appointments and events appear automatically when
                 they&apos;re added.
               </p>
-              <div className="mt-4">
+              <div className="mt-5">
                 <CalendarSubscribeButtons
                   feedUrl={feedUrl}
                   webcalUrl={webcalUrl}
@@ -62,7 +62,7 @@ export function CalendarSubscribePage(props: {
                 <summary className="cursor-pointer font-medium text-zinc-800 dark:text-zinc-200">
                   About following a calendar
                 </summary>
-                <p className="mt-2">
+                <p className="mt-3">
                   When you subscribe, items from this feed show up on your own calendar. When new
                   ones are added, they sync automatically — usually within about an hour.
                 </p>

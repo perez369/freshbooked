@@ -63,8 +63,8 @@ export function CustomerLoginForm(props: {
             <p className={cardText}>
               We&apos;ll email you a one-time code. No password needed.
             </p>
-            <form action={requestAction} className="mt-3 space-y-3">
-              <label>
+            <form action={requestAction} className="mt-4 space-y-4">
+              <label className="block">
                 <span className={labelUpper}>Email</span>
                 <input
                   name="email"
@@ -90,10 +90,10 @@ export function CustomerLoginForm(props: {
               Check your inbox for a 6-digit code sent to{" "}
               <span className="font-medium text-zinc-900 dark:text-zinc-100">{emailForCode}</span>.
             </p>
-            <form action={verifyAction} className="mt-3 space-y-3">
+            <form action={verifyAction} className="mt-4 space-y-4">
               <input type="hidden" name="email" value={emailForCode} />
               {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
-              <label>
+              <label className="block">
                 <span className={labelUpper}>Code</span>
                 <input
                   name="code"

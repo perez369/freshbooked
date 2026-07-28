@@ -106,7 +106,7 @@ export async function getStorefrontPreviewData(
       }),
       customerUserId
         ? prisma.contentSubscription.findFirst({
-            where: { shopId, userId: customerUserId, status: "active" },
+            where: { shopId, userId: customerUserId, status: { in: ["active", "past_due"] } },
             include: { plan: { select: { id: true, name: true } } },
           })
         : Promise.resolve(null),

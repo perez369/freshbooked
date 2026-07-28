@@ -50,7 +50,7 @@ const STEPS: Step[] = [
 function ScreenshotSlot(props: { src: string; alt: string }) {
   const { src, alt } = props;
   return (
-    <figure className="mt-3 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950">
+    <figure className="mt-4 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950">
       {/* eslint-disable-next-line @next/next/no-img-element -- screenshots dropped into public/calendar */}
       <img
         src={src}
@@ -123,12 +123,12 @@ export function YahooCalendarInstructions(props: {
                     </a>
                   ) : null}
                   {index === 3 ? (
-                    <dl className="mt-4 space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm dark:border-zinc-800 dark:bg-zinc-950">
+                    <dl className="mt-4 space-y-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm dark:border-zinc-800 dark:bg-zinc-950">
                       <div>
                         <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                           Calendar title
                         </dt>
-                        <dd className="mt-1 font-medium text-zinc-900 dark:text-zinc-100">
+                        <dd className="mt-1.5 font-medium text-zinc-900 dark:text-zinc-100">
                           {calendarTitle}
                         </dd>
                       </div>
@@ -136,10 +136,10 @@ export function YahooCalendarInstructions(props: {
                         <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                           Calendar URL
                         </dt>
-                        <dd className="mt-1 break-all font-mono text-xs text-zinc-800 dark:text-zinc-200">
+                        <dd className="mt-1.5 break-all font-mono text-xs text-zinc-800 dark:text-zinc-200">
                           {feedUrl}
                         </dd>
-                        <button type="button" className={`${btnSm} mt-2`} onClick={copyFeedUrl}>
+                        <button type="button" className={`${btnSm} mt-3`} onClick={copyFeedUrl}>
                           {copied ? "Copied!" : "Copy Calendar URL"}
                         </button>
                       </div>
@@ -147,19 +147,19 @@ export function YahooCalendarInstructions(props: {
                         <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                           Color
                         </dt>
-                        <dd className="mt-1 text-zinc-700 dark:text-zinc-300">Any color you like</dd>
+                        <dd className="mt-1.5 text-zinc-700 dark:text-zinc-300">Any color you like</dd>
                       </div>
                       <div>
                         <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                           Refresh
                         </dt>
-                        <dd className="mt-1 text-zinc-700 dark:text-zinc-300">Automatically</dd>
+                        <dd className="mt-1.5 text-zinc-700 dark:text-zinc-300">Automatically</dd>
                       </div>
                       <div>
                         <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                           Remind
                         </dt>
-                        <dd className="mt-1 text-zinc-700 dark:text-zinc-300">30 minutes before</dd>
+                        <dd className="mt-1.5 text-zinc-700 dark:text-zinc-300">30 minutes before</dd>
                       </div>
                     </dl>
                   ) : null}

@@ -31,6 +31,7 @@ model User {
   customerVisits   Appointment[]        @relation("CustomerAppointments")
   subscriptions    ContentSubscription[]
   memberships      ShopCustomerMembership[]
+  payments         Payment[]
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
 }
@@ -58,6 +59,16 @@ model Shop {
   calendarPageBody      String?
   /** IANA timezone for wall-clock booking hours (e.g. America/New_York). */
   timezone      String             @default("America/New_York")
+  /** FreshBooked platform fee in basis points (500 = 5%). Cap 9000 (Square 90% max). */
+  platformFeeBps Int               @default(0)
+  squareMerchantId       String?
+  squareLocationId       String?
+  /** AES-GCM ciphertext of Square OAuth access token */
+  squareAccessTokenEnc   String?
+  /** AES-GCM ciphertext of Square OAuth refresh token */
+  squareRefreshTokenEnc  String?
+  squareTokenExpiresAt   DateTime?
+  squareConnectedAt      DateTime?
   servicesLayout ServicesLayout @default(LIST)
   availability  ShopAvailability[]
   domains       ShopDomain[]
@@ -70,6 +81,7 @@ model Shop {
   calendarEvents CalendarEvent[]
   customerMemberships ShopCustomerMembership[]
   storefrontBlocks ShopStorefrontBlock[]
+  payments      Payment[]
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
@@ -120,13 +132,46 @@ model ContentSubscription {
   user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   planId            String
   plan              ContentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  /** active | past_due | canceled */
   status            String      @default("active")
   calendarFeedToken String      @unique
+  squareCustomerId  String?
+  squareCardId      String?
+  currentPeriodEnd  DateTime?
+  nextBillingAt     DateTime?
+  cancelAtPeriodEnd Boolean     @default(false)
+  billingRetryCount Int         @default(0)
+  payments          Payment[]
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
   @@unique([shopId, userId])
   @@index([shopId, planId])
+  @@index([userId])
+  @@index([nextBillingAt, status])
+}
+
+/** Audit trail for Square charges (membership billing). */
+model Payment {
+  id                 String              @id @default(cuid())
+  shopId             String
+  shop               Shop                @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  userId             String
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionId     String?
+  subscription       ContentSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  amountCents        Int
+  appFeeCents        Int                 @default(0)
+  currency           String              @default("USD")
+  squarePaymentId    String?             @unique
+  status             String              @default("pending")
+  billingPeriodStart DateTime?
+  billingPeriodEnd   DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([shopId, createdAt])
+  @@index([subscriptionId])
   @@index([userId])
 }
 

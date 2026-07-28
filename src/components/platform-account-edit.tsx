@@ -11,6 +11,7 @@ import {
 } from "@/app/actions/platform";
 import type { PlatformAccountSummary } from "@/components/platform-accounts";
 import { MerchantTypeSelect } from "@/components/merchant-type-select";
+import { formatPlatformFeePercent } from "@/lib/square-billing-utils";
 import {
   btn,
   card,
@@ -77,6 +78,21 @@ export function PlatformAccountEdit(props: { account: PlatformAccountSummary }) 
             <input name="tagline" defaultValue={account.tagline ?? ""} className={input} />
           </label>
           <MerchantTypeSelect defaultValue={account.merchantType} />
+          <label>
+            <span className={labelUpper}>FreshBooked platform fee (%)</span>
+            <input
+              name="platformFeePercent"
+              type="number"
+              min={0}
+              max={90}
+              step="0.01"
+              defaultValue={formatPlatformFeePercent(account.platformFeeBps)}
+              className={input}
+            />
+          </label>
+          <p className="sm:col-span-2 text-xs text-zinc-500 dark:text-zinc-400">
+            Taken as an application fee on each Square membership charge for this merchant (0–90%).
+          </p>
           <div className="sm:col-span-2">
             <button type="submit" disabled={accountPending} className={btn}>
               {accountPending ? "Saving…" : "Save details"}

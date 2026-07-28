@@ -37,7 +37,7 @@ export async function GET(_request: Request, { params }: Props) {
         where: {
           shopId: membership.shopId,
           userId: membership.userId,
-          status: "active",
+          status: { in: ["active", "past_due"] },
         },
         select: { planId: true },
       }),

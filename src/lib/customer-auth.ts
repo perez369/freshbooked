@@ -121,7 +121,11 @@ export async function requireCustomerSession(shopId: string): Promise<CustomerSe
 
 export async function getActiveSubscription(shopId: string, userId: string) {
   return prisma.contentSubscription.findFirst({
-    where: { shopId, userId, status: "active" },
+    where: {
+      shopId,
+      userId,
+      status: { in: ["active", "past_due"] },
+    },
     include: {
       plan: {
         select: {

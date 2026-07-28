@@ -9,6 +9,9 @@ import {
 import { isContentCreatorMerchant } from "@/lib/merchant-types";
 import { prisma } from "@/lib/prisma";
 import { resolveRequestContext } from "@/lib/request-context";
+import { activatePaidSubscription } from "@/lib/square-billing";
+import { addBillingPeriod } from "@/lib/square-billing-utils";
+import { isShopSquareConnected } from "@/lib/square";
 
 export type SubscriptionFormState = {
   error?: string;
@@ -22,6 +25,7 @@ async function getContentCreatorShop() {
   return ctx.shop;
 }
 
+/** Free ($0) plans only — paid plans use subscribeWithSquareCard. */
 export async function subscribeToPlan(
   _prev: SubscriptionFormState,
   formData: FormData,
@@ -43,10 +47,16 @@ export async function subscribeToPlan(
     where: { id: planId, shopId: shop.id, active: true },
   });
   if (!plan) return { error: "That plan is not available." };
+  if (plan.priceCents > 0) {
+    return { error: "This plan requires payment. Use the card form to subscribe." };
+  }
 
   const existing = await prisma.contentSubscription.findUnique({
     where: { shopId_userId: { shopId: shop.id, userId: session.userId } },
   });
+
+  const periodStart = new Date();
+  const periodEnd = addBillingPeriod(periodStart, plan.interval);
 
   try {
     if (existing) {
@@ -56,6 +66,12 @@ export async function subscribeToPlan(
           planId: plan.id,
           status: "active",
           calendarFeedToken: existing.calendarFeedToken || generateCalendarFeedToken(),
+          currentPeriodEnd: periodEnd,
+          nextBillingAt: periodEnd,
+          cancelAtPeriodEnd: false,
+          billingRetryCount: 0,
+          squareCardId: null,
+          squareCustomerId: null,
         },
       });
     } else {
@@ -66,6 +82,9 @@ export async function subscribeToPlan(
           planId: plan.id,
           status: "active",
           calendarFeedToken: generateCalendarFeedToken(),
+          currentPeriodEnd: periodEnd,
+          nextBillingAt: periodEnd,
+          cancelAtPeriodEnd: false,
         },
       });
     }
@@ -75,6 +94,79 @@ export async function subscribeToPlan(
   } catch {
     return { error: "Could not subscribe. Try again." };
   }
+}
+
+export async function subscribeWithSquareCard(input: {
+  planId: string;
+  sourceId: string;
+}): Promise<SubscriptionFormState> {
+  const shopRow = await getContentCreatorShop();
+  if (!shopRow) return { error: "Not available." };
+
+  let session;
+  try {
+    session = await requireCustomerSession(shopRow.id);
+  } catch {
+    return { error: "Sign in required to subscribe." };
+  }
+
+  const planId = input.planId?.trim();
+  const sourceId = input.sourceId?.trim();
+  if (!planId) return { error: "Select a plan." };
+  if (!sourceId) return { error: "Card details are required." };
+
+  const shop = await prisma.shop.findUnique({
+    where: { id: shopRow.id },
+    select: {
+      id: true,
+      name: true,
+      platformFeeBps: true,
+      squareAccessTokenEnc: true,
+      squareLocationId: true,
+    },
+  });
+  if (!shop) return { error: "Not available." };
+
+  const plan = await prisma.contentPlan.findFirst({
+    where: { id: planId, shopId: shop.id, active: true },
+  });
+  if (!plan) return { error: "That plan is not available." };
+
+  if (plan.priceCents <= 0) {
+    return subscribeToPlan({}, (() => {
+      const fd = new FormData();
+      fd.set("planId", plan.id);
+      return fd;
+    })());
+  }
+
+  if (!isShopSquareConnected(shop)) {
+    return { error: "This shop is not set up to accept payments yet." };
+  }
+
+  const existing = await prisma.contentSubscription.findUnique({
+    where: { shopId_userId: { shopId: shop.id, userId: session.userId } },
+  });
+
+  const result = await activatePaidSubscription({
+    shopId: shop.id,
+    userId: session.userId,
+    userEmail: session.email,
+    userName: session.name,
+    planId: plan.id,
+    planName: plan.name,
+    priceCents: plan.priceCents,
+    interval: plan.interval,
+    platformFeeBps: shop.platformFeeBps,
+    sourceId,
+    existingCalendarFeedToken: existing?.calendarFeedToken,
+  });
+
+  if (!result.ok) return { error: result.error };
+
+  revalidatePath("/");
+  revalidatePath("/account");
+  return { ok: true };
 }
 
 export async function cancelSubscription(
@@ -95,10 +187,22 @@ export async function cancelSubscription(
   if (!sub) return { error: "No active subscription." };
 
   try {
-    await prisma.contentSubscription.update({
-      where: { id: sub.id },
-      data: { status: "canceled" },
-    });
+    const isPaid = Boolean(sub.squareCardId) && sub.plan.priceCents > 0;
+    if (isPaid && sub.currentPeriodEnd && sub.currentPeriodEnd > new Date()) {
+      await prisma.contentSubscription.update({
+        where: { id: sub.id },
+        data: { cancelAtPeriodEnd: true },
+      });
+    } else {
+      await prisma.contentSubscription.update({
+        where: { id: sub.id },
+        data: {
+          status: "canceled",
+          cancelAtPeriodEnd: false,
+          nextBillingAt: null,
+        },
+      });
+    }
     revalidatePath("/");
     revalidatePath("/account");
     return { ok: true };

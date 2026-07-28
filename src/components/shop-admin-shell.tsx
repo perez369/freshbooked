@@ -19,6 +19,7 @@ export function ShopAdminShell(props: {
   const settingsLinks = isContentCreator
     ? [
         { href: "/admin/settings", label: "General settings" },
+        { href: "/admin/payments", label: "Payments" },
         { href: "/admin/domain", label: "Domain" },
       ]
     : [

@@ -9,6 +9,7 @@ import {
 import { isContentCreatorMerchant } from "@/lib/merchant-types";
 import { prisma } from "@/lib/prisma";
 import { resolveRequestContext } from "@/lib/request-context";
+import { isShopSquareConnected, squareWebPaymentsScriptSrc } from "@/lib/square";
 
 export default async function AccountPage() {
   const ctx = await resolveRequestContext();
@@ -29,7 +30,7 @@ export default async function AccountPage() {
   const webcalUrl = feedUrl.replace(/^https:/, "webcal:").replace(/^http:/, "webcal:");
 
   if (isCreator) {
-    const [subscription, plans] = await Promise.all([
+    const [subscription, plans, shopPayments] = await Promise.all([
       getActiveSubscription(ctx.shop.id, session.userId),
       prisma.contentPlan.findMany({
         where: { shopId: ctx.shop.id, active: true },
@@ -43,7 +44,20 @@ export default async function AccountPage() {
           interval: true,
         },
       }),
+      prisma.shop.findUnique({
+        where: { id: ctx.shop.id },
+        select: {
+          squareAccessTokenEnc: true,
+          squareLocationId: true,
+        },
+      }),
     ]);
+
+    const applicationId =
+      process.env.NEXT_PUBLIC_SQUARE_APPLICATION_ID?.trim() ||
+      process.env.SQUARE_APPLICATION_ID?.trim() ||
+      null;
+    const paymentsConnected = shopPayments ? isShopSquareConnected(shopPayments) : false;
 
     return (
       <CustomerAccountPage
@@ -52,12 +66,29 @@ export default async function AccountPage() {
         timeZone={ctx.shop.timezone}
         customerName={session.name}
         customerEmail={session.email}
-        subscription={subscription}
+        subscription={
+          subscription
+            ? {
+                id: subscription.id,
+                calendarFeedToken: subscription.calendarFeedToken,
+                status: subscription.status,
+                cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+                currentPeriodEnd: subscription.currentPeriodEnd?.toISOString() ?? null,
+                plan: subscription.plan,
+              }
+            : null
+        }
         plans={plans}
         appointments={[]}
         feedUrl={feedUrl}
         webcalUrl={webcalUrl}
         feedKind="events"
+        payments={{
+          connected: paymentsConnected,
+          applicationId,
+          locationId: shopPayments?.squareLocationId ?? null,
+          scriptSrc: squareWebPaymentsScriptSrc(),
+        }}
       />
     );
   }
@@ -92,6 +123,7 @@ export default async function AccountPage() {
       feedUrl={feedUrl}
       webcalUrl={webcalUrl}
       feedKind="appointments"
+      payments={null}
     />
   );
 }

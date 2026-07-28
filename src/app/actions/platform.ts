@@ -14,6 +14,7 @@ import {
 import { normalizeEmail } from "@/lib/platform-auth";
 import { requirePlatformSession } from "@/lib/platform-auth";
 import { parseMerchantType } from "@/lib/merchant-types";
+import { parsePlatformFeePercentInput } from "@/lib/square-billing-utils";
 import { ensureDefaultStorefrontLayout } from "@/lib/storefront-layout-db";
 import {
   addProjectDomain,
@@ -203,9 +204,15 @@ export async function updateAccount(
   const tagline = String(formData.get("tagline") ?? "").trim() || null;
   const merchantTypeRaw = String(formData.get("merchantType") ?? "").trim();
   const merchantType = parseMerchantType(merchantTypeRaw);
+  const platformFeeBps = parsePlatformFeePercentInput(
+    String(formData.get("platformFeePercent") ?? "0"),
+  );
 
   if (!shopId || !name) return { error: "Business name is required." };
   if (!merchantType) return { error: "Select a valid merchant type." };
+  if (platformFeeBps === null) {
+    return { error: "Platform fee must be between 0 and 90%." };
+  }
 
   const slug = slugify(slugInput || name);
   if (!slug) return { error: "Could not generate a valid account id." };
@@ -222,7 +229,7 @@ export async function updateAccount(
     await prisma.$transaction(async (tx) => {
       await tx.shop.update({
         where: { id: shopId },
-        data: { name, slug, tagline, merchantType },
+        data: { name, slug, tagline, merchantType, platformFeeBps },
       });
 
       if (slug !== shop.slug) {

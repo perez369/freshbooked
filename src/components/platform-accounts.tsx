@@ -29,6 +29,7 @@ export type PlatformAccountSummary = {
   slug: string;
   merchantType: MerchantType;
   tagline: string | null;
+  platformFeeBps: number;
   owner: { id: string; email: string; name: string };
   domains: { id: string; hostname: string }[];
   _count: { appointments: number; stylists: number; services: number };
