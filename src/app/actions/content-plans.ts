@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOwnerSession } from "@/lib/owner-auth";
-import { isContentCreatorMerchant, parsePlanInterval } from "@/lib/merchant-types";
+import { parsePlanInterval } from "@/lib/merchant-types";
 import { resolveRequestContext } from "@/lib/request-context";
 
 export type ContentPlanFormState = {
@@ -11,10 +11,10 @@ export type ContentPlanFormState = {
   ok?: boolean;
 };
 
-async function getAuthedContentCreatorShopId(): Promise<string | null> {
+async function getAuthedMembershipsShopId(): Promise<string | null> {
   const ctx = await resolveRequestContext();
   if (ctx.kind !== "tenant") return null;
-  if (!isContentCreatorMerchant(ctx.shop.merchantType)) return null;
+  if (!ctx.shop.features.memberships) return null;
 
   try {
     await requireOwnerSession(ctx.shop.id);
@@ -49,7 +49,7 @@ export async function addContentPlan(
   _prev: ContentPlanFormState,
   formData: FormData,
 ): Promise<ContentPlanFormState> {
-  const shopId = await getAuthedContentCreatorShopId();
+  const shopId = await getAuthedMembershipsShopId();
   if (!shopId) return { error: "Sign in required." };
 
   const name = String(formData.get("name") ?? "").trim();
@@ -91,7 +91,7 @@ export async function updateContentPlan(
   _prev: ContentPlanFormState,
   formData: FormData,
 ): Promise<ContentPlanFormState> {
-  const shopId = await getAuthedContentCreatorShopId();
+  const shopId = await getAuthedMembershipsShopId();
   if (!shopId) return { error: "Sign in required." };
 
   const id = String(formData.get("id") ?? "");
@@ -132,7 +132,7 @@ export async function deleteContentPlan(
   _prev: ContentPlanFormState,
   formData: FormData,
 ): Promise<ContentPlanFormState> {
-  const shopId = await getAuthedContentCreatorShopId();
+  const shopId = await getAuthedMembershipsShopId();
   if (!shopId) return { error: "Sign in required." };
 
   const id = String(formData.get("id") ?? "");

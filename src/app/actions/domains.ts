@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOwnerSession } from "@/lib/owner-auth";
+import { isCancellationPolicy } from "@/lib/cancellation-policy";
 import {
   isManagedTenantHostname,
   isValidCustomHostname,
@@ -238,5 +239,40 @@ export async function saveShopTimezone(
     return { ok: true };
   } catch {
     return { error: "Could not save timezone." };
+  }
+}
+
+export async function saveCancellationPolicy(
+  _prev: DomainFormState,
+  formData: FormData,
+): Promise<DomainFormState> {
+  const shopId = await getAuthedShopId();
+  if (!shopId) return { error: "Sign in required." };
+
+  const policy = String(formData.get("cancellationPolicy") ?? "").trim();
+  if (!isCancellationPolicy(policy)) {
+    return { error: "Choose a valid cancellation policy." };
+  }
+
+  const hoursRaw = String(formData.get("cancellationMinHoursBefore") ?? "").trim();
+  const hours = hoursRaw === "" ? 0 : Number(hoursRaw);
+  if (!Number.isInteger(hours) || hours < 0 || hours > 24 * 30) {
+    return { error: "Minimum hours must be a whole number from 0 to 720." };
+  }
+
+  try {
+    await prisma.shop.update({
+      where: { id: shopId },
+      data: {
+        cancellationPolicy: policy,
+        cancellationMinHoursBefore: hours,
+      },
+    });
+    revalidatePath("/admin/settings");
+    revalidatePath("/admin/schedule");
+    revalidatePath("/");
+    return { ok: true };
+  } catch {
+    return { error: "Could not save cancellation settings." };
   }
 }

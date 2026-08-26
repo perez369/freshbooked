@@ -6,12 +6,11 @@ import { prisma } from "@/lib/prisma";
 import { requireOwnerSession } from "@/lib/owner-auth";
 import { resolveRequestContext } from "@/lib/request-context";
 import {
-  BUILTIN_STOREFRONT_BLOCKS,
-  CONTENT_CREATOR_BUILTIN_BLOCKS,
+  builtinBlocksForFeatures,
   isStorefrontBlockType,
   type StorefrontBlockType,
 } from "@/lib/storefront-blocks";
-import { isContentCreatorMerchant } from "@/lib/merchant-types";
+import { featuresFromShop } from "@/lib/shop-features";
 import {
   addContentBlockToLayout,
   ensureDefaultStorefrontLayout,
@@ -108,11 +107,15 @@ export async function toggleStorefrontBlockVisibility(
 async function getBuiltinBlocksForShop(shopId: string): Promise<StorefrontBlockType[]> {
   const shop = await prisma.shop.findUnique({
     where: { id: shopId },
-    select: { merchantType: true },
+    select: {
+      featureScheduling: true,
+      featureMemberships: true,
+      featureEvents: true,
+      featurePayments: true,
+    },
   });
-  return shop && isContentCreatorMerchant(shop.merchantType)
-    ? CONTENT_CREATOR_BUILTIN_BLOCKS
-    : BUILTIN_STOREFRONT_BLOCKS;
+  if (!shop) return builtinBlocksForFeatures({ scheduling: true, memberships: false, events: false });
+  return builtinBlocksForFeatures(featuresFromShop(shop));
 }
 
 export async function addStorefrontBlock(

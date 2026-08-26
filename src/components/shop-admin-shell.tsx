@@ -1,37 +1,56 @@
 import Link from "next/link";
 import type { OwnerSession } from "@/lib/owner-auth";
 import { signOutOwner } from "@/app/actions/owner-auth";
+import { endOwnerImpersonation } from "@/app/actions/impersonate";
 import { AdminSettingsMenu } from "@/components/admin-settings-menu";
 import { AdminShellFrame } from "@/components/admin-shell-frame";
 import { BrandMark } from "@/components/brand-mark";
-import { isContentCreatorMerchant, type MerchantType } from "@/lib/merchant-types";
+import type { MerchantType } from "@/lib/merchant-types";
+import type { ShopFeatures } from "@/lib/shop-features";
 import { btn, navLink } from "@/lib/ui-classes";
 
 export function ShopAdminShell(props: {
   shopName: string;
   merchantType: MerchantType;
+  features: ShopFeatures;
   ownerSession: OwnerSession;
   children: React.ReactNode;
 }) {
-  const { shopName, merchantType, ownerSession, children } = props;
-  const isContentCreator = isContentCreatorMerchant(merchantType);
+  const { shopName, features, ownerSession, children } = props;
+  const impersonating = Boolean(ownerSession.impersonatedBy);
 
-  const settingsLinks = isContentCreator
-    ? [
-        { href: "/admin/settings", label: "General settings" },
-        { href: "/admin/payments", label: "Payments" },
-        { href: "/admin/domain", label: "Domain" },
-      ]
-    : [
-        { href: "/admin/settings", label: "General settings" },
-        { href: "/admin/availability", label: "Availability" },
-        { href: "/admin/staff", label: "Staff" },
-        { href: "/admin/services", label: "Services" },
-        { href: "/admin/domain", label: "Domain" },
-      ];
+  const settingsLinks = [
+    { href: "/admin/settings", label: "General settings" },
+    ...(features.scheduling
+      ? [
+          { href: "/admin/availability", label: "Availability" },
+          { href: "/admin/staff", label: "Staff" },
+          { href: "/admin/services", label: "Services" },
+        ]
+      : []),
+    ...(features.payments ? [{ href: "/admin/payments", label: "Payments" }] : []),
+    { href: "/admin/domain", label: "Domain" },
+  ];
 
   const header = (
     <header className="z-10 shrink-0 border-b border-zinc-200/80 bg-white/90 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/90">
+      {impersonating ? (
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/50 dark:text-amber-100 sm:px-6">
+          Support mode: viewing <span className="font-medium">{shopName}</span> as the owner
+          {ownerSession.impersonatedBy ? (
+            <>
+              {" "}
+              (signed in as platform {ownerSession.impersonatedBy})
+            </>
+          ) : null}
+          .{" "}
+          <form action={endOwnerImpersonation} className="inline">
+            <button type="submit" className="font-medium underline underline-offset-2">
+              End session & return to platform
+            </button>
+          </form>
+        </div>
+      ) : null}
       <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Link
@@ -43,7 +62,9 @@ export function ShopAdminShell(props: {
               <p className="truncate text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
                 {shopName}
               </p>
-              <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">Admin</p>
+              <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                {impersonating ? "Admin (support)" : "Admin"}
+              </p>
             </div>
           </Link>
           <nav
@@ -53,20 +74,21 @@ export function ShopAdminShell(props: {
             <Link href="/admin" className={navLink}>
               Dashboard
             </Link>
-            {isContentCreator ? (
-              <>
-                <Link href="/admin/plans" className={navLink}>
-                  Plans
-                </Link>
-                <Link href="/admin/events" className={navLink}>
-                  Events
-                </Link>
-              </>
-            ) : (
+            {features.scheduling ? (
               <Link href="/admin/schedule" className={navLink}>
                 Schedule
               </Link>
-            )}
+            ) : null}
+            {features.memberships ? (
+              <Link href="/admin/plans" className={navLink}>
+                Plans
+              </Link>
+            ) : null}
+            {features.events ? (
+              <Link href="/admin/events" className={navLink}>
+                Events
+              </Link>
+            ) : null}
             <Link href="/admin/storefront" className={navLink}>
               Storefront
             </Link>
@@ -78,11 +100,19 @@ export function ShopAdminShell(props: {
             <span className="hidden max-w-[10rem] truncate text-xs text-zinc-500 lg:block dark:text-zinc-400">
               {ownerSession.email}
             </span>
-            <form action={signOutOwner}>
-              <button type="submit" className={btn}>
-                Sign out
-              </button>
-            </form>
+            {impersonating ? (
+              <form action={endOwnerImpersonation}>
+                <button type="submit" className={btn}>
+                  End support
+                </button>
+              </form>
+            ) : (
+              <form action={signOutOwner}>
+                <button type="submit" className={btn}>
+                  Sign out
+                </button>
+              </form>
+            )}
           </nav>
         </div>
       </div>

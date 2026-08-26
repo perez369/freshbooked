@@ -14,6 +14,10 @@ import {
 import { normalizeEmail } from "@/lib/platform-auth";
 import { requirePlatformSession } from "@/lib/platform-auth";
 import { parseMerchantType } from "@/lib/merchant-types";
+import {
+  parseShopFeaturesFromFormData,
+  shopFeaturesToDb,
+} from "@/lib/shop-features";
 import { parsePlatformFeePercentInput } from "@/lib/square-billing-utils";
 import { ensureDefaultStorefrontLayout } from "@/lib/storefront-layout-db";
 import {
@@ -95,6 +99,7 @@ export async function createAccount(
   const ownerName = String(formData.get("ownerName") ?? "").trim();
   const merchantTypeRaw = String(formData.get("merchantType") ?? "").trim();
   const merchantType = parseMerchantType(merchantTypeRaw);
+  const features = parseShopFeaturesFromFormData(formData);
 
   if (!name) return { error: "Business name is required." };
   if (!merchantType) return { error: "Select a valid merchant type." };
@@ -153,6 +158,7 @@ export async function createAccount(
           slug,
           tagline,
           merchantType,
+          ...shopFeaturesToDb(features),
         },
       });
 
@@ -204,6 +210,7 @@ export async function updateAccount(
   const tagline = String(formData.get("tagline") ?? "").trim() || null;
   const merchantTypeRaw = String(formData.get("merchantType") ?? "").trim();
   const merchantType = parseMerchantType(merchantTypeRaw);
+  const features = parseShopFeaturesFromFormData(formData);
   const platformFeeBps = parsePlatformFeePercentInput(
     String(formData.get("platformFeePercent") ?? "0"),
   );
@@ -229,7 +236,7 @@ export async function updateAccount(
     await prisma.$transaction(async (tx) => {
       await tx.shop.update({
         where: { id: shopId },
-        data: { name, slug, tagline, merchantType, platformFeeBps },
+        data: { name, slug, tagline, merchantType, platformFeeBps, ...shopFeaturesToDb(features) },
       });
 
       if (slug !== shop.slug) {

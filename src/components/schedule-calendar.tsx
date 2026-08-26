@@ -23,6 +23,7 @@ export type CalendarAppointment = {
   phone: string | null;
   notes: string | null;
   startAt: string;
+  cancelRequestedAt?: string | null;
   stylist: Stylist;
   service: Service;
 };
@@ -142,8 +143,12 @@ function AppointmentBlock(props: {
     <button
       type="button"
       onClick={() => onSelect(a)}
-      title={`${a.clientName} · ${a.service.name} · ${timeLabel}`}
-      className={`absolute right-0.5 left-0.5 overflow-hidden rounded-md border px-1.5 py-1 text-left shadow-sm transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-zinc-400 dark:hover:brightness-110 ${colorClass}`}
+      title={`${a.clientName} · ${a.service.name} · ${timeLabel}${a.cancelRequestedAt ? " · Cancel requested" : ""}`}
+      className={`absolute right-0.5 left-0.5 overflow-hidden rounded-md border px-1.5 py-1 text-left shadow-sm transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-zinc-400 dark:hover:brightness-110 ${
+        a.cancelRequestedAt
+          ? "border-amber-500/80 bg-amber-100 text-amber-950 dark:border-amber-500/70 dark:bg-amber-950/80 dark:text-amber-50"
+          : colorClass
+      }`}
       style={{ top, height: Math.max(height, 22) }}
     >
       <p className="truncate text-[11px] font-semibold leading-tight">{a.clientName}</p>
@@ -154,7 +159,10 @@ function AppointmentBlock(props: {
         </p>
       ) : null}
       {height >= 56 ? (
-        <p className="mt-0.5 truncate text-[10px] leading-tight opacity-70">{a.service.name}</p>
+        <p className="mt-0.5 truncate text-[10px] leading-tight opacity-70">
+          {a.cancelRequestedAt ? "Cancel requested · " : ""}
+          {a.service.name}
+        </p>
       ) : null}
     </button>
   );

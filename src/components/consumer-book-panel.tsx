@@ -13,6 +13,7 @@ import type {
 } from "@/lib/appointment-recurrence";
 import { AppointmentSlotPicker } from "@/components/appointment-slot-picker";
 import { SelectionCard } from "@/components/booking-step-ui";
+import { SmsConsentField } from "@/components/sms-consent-field";
 import { btn, card, cardText, cardTitle, input, labelUpper } from "@/lib/ui-classes";
 
 type Stylist = { id: string; name: string };
@@ -55,6 +56,9 @@ export function ConsumerBookPanel(props: {
   const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
   const [date, setDate] = useState(defaultDateYmd);
   const [time, setTime] = useState("");
+  const [phone, setPhone] = useState(defaultPhone ?? "");
+  const [smsConsent, setSmsConsent] = useState(false);
+  const phoneProvided = Boolean(phone.trim());
   const [recurrenceMode, setRecurrenceMode] = useState<RecurrenceMode>("none");
   const [rangeMode, setRangeMode] = useState<WeeklyRecurrenceRangeMode>("count");
   const [occurrenceCount, setOccurrenceCount] = useState<RecurrenceOccurrenceCount>(4);
@@ -126,6 +130,7 @@ export function ConsumerBookPanel(props: {
 
       <form action={action} className="mt-3 space-y-4" key={state.ok ? "sent" : "idle"}>
         <input type="hidden" name="shopSlug" value={shopSlug} />
+        <input type="hidden" name="smsConsentRequired" value="on" />
         <div className="grid gap-3 sm:grid-cols-2">
           <label>
             <span className={labelUpper}>Your name</span>
@@ -153,7 +158,12 @@ export function ConsumerBookPanel(props: {
               name="phone"
               type="tel"
               autoComplete="tel"
-              defaultValue={defaultPhone ?? ""}
+              value={phone}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPhone(next);
+                if (!next.trim()) setSmsConsent(false);
+              }}
               className={input}
             />
           </label>
@@ -300,6 +310,15 @@ export function ConsumerBookPanel(props: {
           <textarea name="notes" rows={2} className={input} />
         </label>
 
+        {phoneProvided ? (
+          <SmsConsentField
+            name="smsConsent"
+            checked={smsConsent}
+            onChange={setSmsConsent}
+            required
+          />
+        ) : null}
+
         {state.error ? (
           <p className="text-sm text-red-600 dark:text-red-400">{state.error}</p>
         ) : null}
@@ -314,6 +333,7 @@ export function ConsumerBookPanel(props: {
           disabled={
             pending ||
             !time ||
+            (phoneProvided && !smsConsent) ||
             (!selectedWaitlistSlot &&
               recurrenceMode === "weekly" &&
               rangeMode === "end_date" &&

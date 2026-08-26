@@ -5,14 +5,13 @@ import {
   listAvailableContentBlocks,
 } from "@/app/actions/storefront-layout";
 import { getStorefrontPreviewData } from "@/lib/storefront-preview-data";
-import { isContentCreatorMerchant } from "@/lib/merchant-types";
 import { requireTenantAdminPage } from "@/lib/owner-page";
 import { prisma } from "@/lib/prisma";
 import { parseServicesLayout } from "@/lib/services-layout";
 
 export default async function StorefrontLayoutPage() {
   const { ctx } = await requireTenantAdminPage();
-  const isContentCreator = isContentCreatorMerchant(ctx.shop.merchantType);
+  const hasMemberships = ctx.shop.features.memberships;
 
   const [layout, availableBuiltin, availableContent, previewData, shopSettings, contentRows, plans] =
     await Promise.all([
@@ -53,7 +52,7 @@ export default async function StorefrontLayoutPage() {
           requiredPlanId: true,
         },
       }),
-      isContentCreator
+      hasMemberships
         ? prisma.contentPlan.findMany({
             where: { shopId: ctx.shop.id, active: true },
             orderBy: { sortOrder: "asc" },
@@ -76,7 +75,7 @@ export default async function StorefrontLayoutPage() {
       }}
       contentBlocks={contentBlocks}
       plans={plans}
-      isContentCreator={isContentCreator}
+      isContentCreator={hasMemberships}
     />
   );
 }

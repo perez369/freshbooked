@@ -10,6 +10,8 @@ export type OwnerSession = {
   userId: string;
   shopId: string;
   email: string;
+  /** Set when a platform admin is supporting this shop as the owner. */
+  impersonatedBy?: string;
 };
 
 function sessionSecret(): Uint8Array {
@@ -33,9 +35,19 @@ export async function createOwnerSession(
   userId: string,
   shopId: string,
   email: string,
+  options?: { impersonatedBy?: string },
 ) {
   const normalized = normalizeEmail(email);
-  const token = await new SignJWT({ userId, shopId, email: normalized })
+  const claims: Record<string, string> = {
+    userId,
+    shopId,
+    email: normalized,
+  };
+  if (options?.impersonatedBy) {
+    claims.impersonatedBy = normalizeEmail(options.impersonatedBy);
+  }
+
+  const token = await new SignJWT(claims)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(SESSION_TTL)
@@ -66,6 +78,7 @@ export async function getOwnerSession(): Promise<OwnerSession | null> {
     const userId = payload.userId;
     const shopId = payload.shopId;
     const email = payload.email;
+    const impersonatedBy = payload.impersonatedBy;
     if (
       typeof userId !== "string" ||
       typeof shopId !== "string" ||
@@ -80,7 +93,13 @@ export async function getOwnerSession(): Promise<OwnerSession | null> {
     });
     if (!shop) return null;
 
-    return { userId, shopId, email: normalizeEmail(email) };
+    return {
+      userId,
+      shopId,
+      email: normalizeEmail(email),
+      impersonatedBy:
+        typeof impersonatedBy === "string" ? normalizeEmail(impersonatedBy) : undefined,
+    };
   } catch {
     return null;
   }
@@ -92,4 +111,56 @@ export async function requireOwnerSession(shopId: string): Promise<OwnerSession>
     throw new Error("OWNER_AUTH_REQUIRED");
   }
   return session;
+}
+
+/** Short-lived one-time handoff from platform host → tenant host. */
+const IMPERSONATE_PURPOSE = "owner_impersonate";
+const IMPERSONATE_TTL = "2m";
+
+export async function createOwnerImpersonationToken(options: {
+  shopId: string;
+  userId: string;
+  email: string;
+  platformEmail: string;
+}): Promise<string> {
+  return new SignJWT({
+    purpose: IMPERSONATE_PURPOSE,
+    shopId: options.shopId,
+    userId: options.userId,
+    email: normalizeEmail(options.email),
+    platformEmail: normalizeEmail(options.platformEmail),
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(IMPERSONATE_TTL)
+    .sign(sessionSecret());
+}
+
+export async function verifyOwnerImpersonationToken(token: string): Promise<{
+  shopId: string;
+  userId: string;
+  email: string;
+  platformEmail: string;
+} | null> {
+  try {
+    const { payload } = await jwtVerify(token, sessionSecret());
+    if (payload.purpose !== IMPERSONATE_PURPOSE) return null;
+    const { shopId, userId, email, platformEmail } = payload;
+    if (
+      typeof shopId !== "string" ||
+      typeof userId !== "string" ||
+      typeof email !== "string" ||
+      typeof platformEmail !== "string"
+    ) {
+      return null;
+    }
+    return {
+      shopId,
+      userId,
+      email: normalizeEmail(email),
+      platformEmail: normalizeEmail(platformEmail),
+    };
+  } catch {
+    return null;
+  }
 }

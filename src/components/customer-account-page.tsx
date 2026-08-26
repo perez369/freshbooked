@@ -143,7 +143,8 @@ function CalendarFeedSection(props: {
 }
 
 export function CustomerAccountPage(props: {
-  mode: "creator" | "scheduling";
+  showScheduling: boolean;
+  showMemberships: boolean;
   shopName: string;
   timeZone: string;
   customerName: string;
@@ -158,7 +159,8 @@ export function CustomerAccountPage(props: {
   payments: PaymentsConfig;
 }) {
   const {
-    mode,
+    showScheduling,
+    showMemberships,
     shopName,
     timeZone,
     customerName,
@@ -251,7 +253,7 @@ export function CustomerAccountPage(props: {
         </form>
       </section>
 
-      {mode === "scheduling" ? (
+      {showScheduling ? (
         <section className={card}>
           <h2 className={cardTitle}>Your appointments</h2>
           {appointments.length === 0 ? (
@@ -279,15 +281,19 @@ export function CustomerAccountPage(props: {
               ))}
             </ul>
           )}
-          <CalendarFeedSection
-            shopName={shopName}
-            feedUrl={feedUrl}
-            webcalUrl={webcalUrl}
-            feedKind="appointments"
-            calendarName={shopName}
-          />
+          {!showMemberships ? (
+            <CalendarFeedSection
+              shopName={shopName}
+              feedUrl={feedUrl}
+              webcalUrl={webcalUrl}
+              feedKind="appointments"
+              calendarName={shopName}
+            />
+          ) : null}
         </section>
-      ) : (
+      ) : null}
+
+      {showMemberships ? (
         <>
           {subscription ? (
             <section className={card}>
@@ -363,7 +369,7 @@ export function CustomerAccountPage(props: {
                 shopName={shopName}
                 feedUrl={feedUrl}
                 webcalUrl={webcalUrl}
-                feedKind="appointments"
+                feedKind={feedKind}
                 calendarName={shopName}
               />
             </section>
@@ -443,7 +449,7 @@ export function CustomerAccountPage(props: {
             ) : null}
           </section>
         </>
-      )}
+      ) : null}
 
       <p className="text-center text-sm text-zinc-500 dark:text-zinc-400">
         <Link href="/" className="font-medium text-zinc-800 hover:underline dark:text-zinc-200">

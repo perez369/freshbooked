@@ -1,12 +1,9 @@
-import { notFound } from "next/navigation";
 import { AdminEventsPage } from "@/components/admin-events-page";
-import { isContentCreatorMerchant } from "@/lib/merchant-types";
-import { requireTenantAdminPage } from "@/lib/owner-page";
+import { requireShopFeaturePage } from "@/lib/owner-page";
 import { prisma } from "@/lib/prisma";
 
 export default async function EventsAdminPage() {
-  const { ctx } = await requireTenantAdminPage();
-  if (!isContentCreatorMerchant(ctx.shop.merchantType)) notFound();
+  const { ctx } = await requireShopFeaturePage("events");
 
   const [events, plans] = await Promise.all([
     prisma.calendarEvent.findMany({

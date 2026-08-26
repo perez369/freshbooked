@@ -75,6 +75,42 @@ export function isStorefrontBlockType(value: string): value is StorefrontBlockTy
   return (STOREFRONT_BLOCK_TYPES as readonly string[]).includes(value);
 }
 
+/** Builtin blocks available in the layout editor for a shop's enabled features. */
+export function builtinBlocksForFeatures(features: {
+  scheduling: boolean;
+  memberships: boolean;
+  events: boolean;
+}): StorefrontBlockType[] {
+  const blocks: StorefrontBlockType[] = ["hero", "about"];
+  if (features.scheduling) {
+    blocks.push("services", "staff", "booking");
+  }
+  if (features.memberships) {
+    blocks.push("plans");
+  }
+  blocks.push("contact");
+  if (features.memberships || features.events) {
+    blocks.push("calendar_subscribe");
+  }
+  return blocks;
+}
+
+/** Initial storefront layout when a shop is created (no existing blocks). */
+export function defaultLayoutForFeatures(features: {
+  scheduling: boolean;
+  memberships: boolean;
+}): StorefrontBlockType[] {
+  const blocks: StorefrontBlockType[] = ["hero", "about"];
+  if (features.scheduling) {
+    blocks.push("services", "staff", "booking");
+  }
+  if (features.memberships) {
+    blocks.push("plans");
+  }
+  blocks.push("contact");
+  return blocks;
+}
+
 export type StorefrontLayoutItem = {
   id: string;
   blockType: StorefrontBlockType;

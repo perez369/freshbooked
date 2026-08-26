@@ -27,11 +27,12 @@ export function merchantTypeLabel(type: MerchantType): string {
   return MERCHANT_TYPE_LABELS[type];
 }
 
-/** Content creators sell subscription tiers instead of booking appointments. */
+/** @deprecated Prefer shop.features — kept for any leftover display helpers. */
 export function isContentCreatorMerchant(type: MerchantType): boolean {
   return type === "CONTENT_CREATOR";
 }
 
+/** @deprecated Prefer shop.features.scheduling */
 export function isSchedulingMerchant(type: MerchantType): boolean {
   return !isContentCreatorMerchant(type);
 }

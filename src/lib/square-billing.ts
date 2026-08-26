@@ -8,6 +8,7 @@ import {
 import {
   createSquareCardOnFile,
   createSquarePayment,
+  createSquareRefund,
   findOrCreateSquareCustomer,
   getShopSquareAccessToken,
   isShopSquareConnected,
@@ -246,6 +247,103 @@ export async function activatePaidSubscription(options: {
   });
 
   return { ok: true };
+}
+
+const REFUNDABLE_STATUSES = new Set(["completed", "partially_refunded"]);
+
+export function paymentRefundStatus(amountCents: number, refundedCents: number): string {
+  if (refundedCents <= 0) return "completed";
+  if (refundedCents >= amountCents) return "refunded";
+  return "partially_refunded";
+}
+
+export async function refundMembershipPayment(options: {
+  shopId: string;
+  paymentId: string;
+  /** Amount to refund this request; omit or null for remaining balance. */
+  amountCents?: number | null;
+  reason?: string;
+}): Promise<
+  | { ok: true; refundedCents: number; totalRefundedCents: number; status: string }
+  | { ok: false; error: string }
+> {
+  const payment = await prisma.payment.findFirst({
+    where: { id: options.paymentId, shopId: options.shopId },
+  });
+  if (!payment) return { ok: false, error: "Payment not found." };
+  if (!payment.squarePaymentId) {
+    return { ok: false, error: "This payment has no Square charge to refund." };
+  }
+  if (!REFUNDABLE_STATUSES.has(payment.status)) {
+    return { ok: false, error: `Payment cannot be refunded (status: ${payment.status}).` };
+  }
+
+  const remainingCents = payment.amountCents - payment.refundedCents;
+  if (remainingCents <= 0) {
+    return { ok: false, error: "This payment is already fully refunded." };
+  }
+
+  const amountCents =
+    options.amountCents == null || options.amountCents <= 0
+      ? remainingCents
+      : options.amountCents;
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+    return { ok: false, error: "Enter a valid refund amount." };
+  }
+  if (amountCents > remainingCents) {
+    return {
+      ok: false,
+      error: `Refund amount cannot exceed the remaining $${(remainingCents / 100).toFixed(2)}.`,
+    };
+  }
+
+  try {
+    const { accessToken } = await getShopSquareAccessToken(options.shopId);
+    const refund = await createSquareRefund({
+      accessToken,
+      paymentId: payment.squarePaymentId,
+      amountCents,
+      currency: payment.currency,
+      idempotencyKey: squareIdempotencyKey(
+        `refund:${payment.id}:${payment.refundedCents}:${amountCents}`,
+      ),
+      reason: options.reason,
+    });
+
+    // PENDING refunds usually settle to COMPLETED; still record the amount we requested.
+    const accepted =
+      refund.status === "COMPLETED" ||
+      refund.status === "PENDING" ||
+      refund.status === "APPROVED";
+    if (!accepted) {
+      return { ok: false, error: `Square refund status: ${refund.status}` };
+    }
+
+    const totalRefundedCents = payment.refundedCents + amountCents;
+    const status = paymentRefundStatus(payment.amountCents, totalRefundedCents);
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: { refundedCents: totalRefundedCents, status },
+    });
+
+    return {
+      ok: true,
+      refundedCents: amountCents,
+      totalRefundedCents,
+      status,
+    };
+  } catch (e) {
+    const message =
+      e instanceof SquareApiError
+        ? e.message
+        : e instanceof Error
+          ? e.message
+          : "Refund failed.";
+    if (message === "SQUARE_NOT_CONNECTED") {
+      return { ok: false, error: "Connect Square before issuing refunds." };
+    }
+    return { ok: false, error: message };
+  }
 }
 
 export async function processDueSubscriptionBilling(): Promise<{

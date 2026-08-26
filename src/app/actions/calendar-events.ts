@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/owner-auth";
-import { isContentCreatorMerchant } from "@/lib/merchant-types";
 import { prisma } from "@/lib/prisma";
 import { resolveRequestContext } from "@/lib/request-context";
 import { dateFromYmdTime } from "@/lib/availability";
@@ -12,10 +11,10 @@ export type CalendarEventFormState = {
   ok?: boolean;
 };
 
-async function getAuthedContentCreatorShopId(): Promise<string | null> {
+async function getAuthedEventsShopId(): Promise<string | null> {
   const ctx = await resolveRequestContext();
   if (ctx.kind !== "tenant") return null;
-  if (!isContentCreatorMerchant(ctx.shop.merchantType)) return null;
+  if (!ctx.shop.features.events) return null;
   try {
     await requireOwnerSession(ctx.shop.id);
     return ctx.shop.id;
@@ -61,7 +60,7 @@ export async function addCalendarEvent(
   _prev: CalendarEventFormState,
   formData: FormData,
 ): Promise<CalendarEventFormState> {
-  const shopId = await getAuthedContentCreatorShopId();
+  const shopId = await getAuthedEventsShopId();
   if (!shopId) return { error: "Sign in required." };
 
   const shop = await prisma.shop.findUnique({
@@ -109,7 +108,7 @@ export async function updateCalendarEvent(
   _prev: CalendarEventFormState,
   formData: FormData,
 ): Promise<CalendarEventFormState> {
-  const shopId = await getAuthedContentCreatorShopId();
+  const shopId = await getAuthedEventsShopId();
   if (!shopId) return { error: "Sign in required." };
 
   const shop = await prisma.shop.findUnique({
@@ -161,7 +160,7 @@ export async function deleteCalendarEvent(
   _prev: CalendarEventFormState,
   formData: FormData,
 ): Promise<CalendarEventFormState> {
-  const shopId = await getAuthedContentCreatorShopId();
+  const shopId = await getAuthedEventsShopId();
   if (!shopId) return { error: "Sign in required." };
 
   const id = String(formData.get("id") ?? "");

@@ -30,6 +30,7 @@ function toRows(
     startAt: a.startAt.toISOString(),
     seriesId: a.seriesId,
     seriesIndex: a.seriesIndex,
+    cancelRequestedAt: a.cancelRequestedAt?.toISOString() ?? null,
     stylist: { id: a.stylist.id, name: a.stylist.name },
     service: {
       id: a.service.id,

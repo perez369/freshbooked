@@ -3,9 +3,11 @@
 import { useActionState } from "react";
 import { createAccount, type PlatformFormState } from "@/app/actions/platform";
 import { AccountRowMenu } from "@/components/account-row-menu";
+import { FeatureFlagsFields } from "@/components/feature-flags-fields";
 import { MerchantTypeSelect } from "@/components/merchant-type-select";
 import type { MerchantType } from "@/lib/merchant-types";
 import { merchantTypeLabel } from "@/lib/merchant-types";
+import { enabledFeatureLabels, featuresFromShop } from "@/lib/shop-features";
 import {
   badge,
   btn,
@@ -30,6 +32,10 @@ export type PlatformAccountSummary = {
   merchantType: MerchantType;
   tagline: string | null;
   platformFeeBps: number;
+  featureScheduling: boolean;
+  featureMemberships: boolean;
+  featureEvents: boolean;
+  featurePayments: boolean;
   owner: { id: string; email: string; name: string };
   domains: { id: string; hostname: string }[];
   _count: { appointments: number; stylists: number; services: number };
@@ -76,6 +82,7 @@ export function PlatformAccounts(props: { accounts: PlatformAccountSummary[] }) 
             <input name="tagline" className={input} />
           </label>
           <MerchantTypeSelect />
+          <FeatureFlagsFields />
           <label>
             <span className={labelUpper}>Owner name</span>
             <input name="ownerName" required className={input} placeholder="Morgan Ellis" />
@@ -143,6 +150,13 @@ export function PlatformAccounts(props: { accounts: PlatformAccountSummary[] }) 
                     </td>
                     <td className="px-3 py-3 align-top">
                       <span className={badge}>{merchantTypeLabel(a.merchantType)}</span>
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {enabledFeatureLabels(featuresFromShop(a)).map((label) => (
+                          <span key={label} className={badge}>
+                            {label}
+                          </span>
+                        ))}
+                      </div>
                     </td>
                     <td className="px-3 py-3 align-top">
                       <p className="text-zinc-800 dark:text-zinc-200">{a.owner.name}</p>

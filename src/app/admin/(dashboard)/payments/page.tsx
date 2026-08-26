@@ -1,6 +1,6 @@
 import { AdminPaymentsPage } from "@/components/admin-payments-page";
-import { getShopSquareConnectionStatus } from "@/app/actions/square";
-import { requireTenantAdminPage } from "@/lib/owner-page";
+import { getShopSquareConnectionStatus, listShopPayments } from "@/app/actions/square";
+import { requireShopFeaturePage } from "@/lib/owner-page";
 import { squareEnvironment } from "@/lib/square";
 
 type Props = {
@@ -8,9 +8,12 @@ type Props = {
 };
 
 export default async function PaymentsSettingsPage({ searchParams }: Props) {
-  const { ctx } = await requireTenantAdminPage();
+  const { ctx } = await requireShopFeaturePage("payments");
   const params = await searchParams;
-  const status = await getShopSquareConnectionStatus(ctx.shop.id);
+  const [status, payments] = await Promise.all([
+    getShopSquareConnectionStatus(ctx.shop.id),
+    listShopPayments(ctx.shop.id),
+  ]);
 
   return (
     <AdminPaymentsPage
@@ -23,6 +26,7 @@ export default async function PaymentsSettingsPage({ searchParams }: Props) {
       sandbox={squareEnvironment() === "sandbox"}
       flash={params.connected === "1" ? "connected" : params.error ? "error" : undefined}
       errorCode={params.error ?? null}
+      payments={payments}
     />
   );
 }

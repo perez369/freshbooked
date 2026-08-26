@@ -6,7 +6,7 @@ import {
   verifyCustomerLoginCodeAction,
   type CustomerAuthFormState,
 } from "@/app/actions/customer-auth";
-import { isContentCreatorMerchant, type MerchantType } from "@/lib/merchant-types";
+import type { ShopFeatures } from "@/lib/shop-features";
 import {
   btn,
   card,
@@ -21,10 +21,10 @@ import {
 
 export function CustomerLoginForm(props: {
   shopName: string;
-  merchantType: MerchantType;
+  features: ShopFeatures;
   nextPath?: string;
 }) {
-  const isCreator = isContentCreatorMerchant(props.merchantType);
+  const { features } = props;
   const nextPath =
     props.nextPath && props.nextPath.startsWith("/") && !props.nextPath.startsWith("//")
       ? props.nextPath
@@ -45,15 +45,21 @@ export function CustomerLoginForm(props: {
 
   const emailForCode = verifyState.email ?? requestState.email ?? "";
 
+  const subtitle = (() => {
+    if (features.memberships && features.scheduling) {
+      return `Sign in to ${props.shopName} to manage appointments, memberships, and your calendar feed.`;
+    }
+    if (features.memberships) {
+      return `Sign in to ${props.shopName} to access your subscribed content and calendar feed.`;
+    }
+    return `Sign in to ${props.shopName} to see your appointments and subscribe to your calendar feed.`;
+  })();
+
   return (
     <main className={pageMain}>
       <div>
         <h1 className={pageTitle}>Member sign in</h1>
-        <p className={pageSubtitle}>
-          {isCreator
-            ? `Sign in to ${props.shopName} to access your subscribed content and calendar feed.`
-            : `Sign in to ${props.shopName} to see your appointments and subscribe to your calendar feed.`}
-        </p>
+        <p className={pageSubtitle}>{subtitle}</p>
       </div>
 
       <section className={`max-w-md ${card}`}>

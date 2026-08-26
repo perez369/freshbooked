@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { DashboardStats } from "@/lib/admin-queries";
 import type { ContentCreatorDashboardStats } from "@/lib/content-creator-queries";
 import type { MerchantType } from "@/lib/merchant-types";
-import { isContentCreatorMerchant, merchantTypeLabel, PLAN_INTERVAL_LABELS, type PlanInterval } from "@/lib/merchant-types";
+import { merchantTypeLabel, PLAN_INTERVAL_LABELS, type PlanInterval } from "@/lib/merchant-types";
+import type { ShopFeatures } from "@/lib/shop-features";
 import { card, cardTitle, pageMain, pageSubtitle, pageTitle, tableHead, tableRow, tableWrap, badge } from "@/lib/ui-classes";
 
 function formatPrice(cents: number) {
@@ -46,18 +47,21 @@ function ContentCreatorDashboard(props: {
   stats: ContentCreatorDashboardStats;
   shopName: string;
   merchantType: MerchantType;
+  showHeader?: boolean;
 }) {
-  const { stats, shopName, merchantType } = props;
+  const { stats, shopName, merchantType, showHeader = true } = props;
 
   return (
-    <main className={pageMain}>
-      <div>
-        <h1 className={pageTitle}>Dashboard</h1>
-        <p className={pageSubtitle}>
-          Overview for {shopName}{" "}
-          <span className={badge}>{merchantTypeLabel(merchantType)}</span>
-        </p>
-      </div>
+    <>
+      {showHeader ? (
+        <div>
+          <h1 className={pageTitle}>Dashboard</h1>
+          <p className={pageSubtitle}>
+            Overview for {shopName}{" "}
+            <span className={badge}>{merchantTypeLabel(merchantType)}</span>
+          </p>
+        </div>
+      ) : null}
 
       <section>
         <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
@@ -166,7 +170,7 @@ function ContentCreatorDashboard(props: {
           </p>
         </Link>
       </div>
-    </main>
+    </>
   );
 }
 
@@ -175,18 +179,21 @@ function SchedulingDashboard(props: {
   shopName: string;
   merchantType: MerchantType;
   timeZone: string;
+  showHeader?: boolean;
 }) {
-  const { stats, shopName, merchantType, timeZone } = props;
+  const { stats, shopName, merchantType, timeZone, showHeader = true } = props;
 
   return (
-    <main className={pageMain}>
-      <div>
-        <h1 className={pageTitle}>Dashboard</h1>
-        <p className={pageSubtitle}>
-          Overview for {shopName}{" "}
-          <span className={badge}>{merchantTypeLabel(merchantType)}</span>
-        </p>
-      </div>
+    <>
+      {showHeader ? (
+        <div>
+          <h1 className={pageTitle}>Dashboard</h1>
+          <p className={pageSubtitle}>
+            Overview for {shopName}{" "}
+            <span className={badge}>{merchantTypeLabel(merchantType)}</span>
+          </p>
+        </div>
+      ) : null}
 
       <section>
         <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
@@ -284,40 +291,65 @@ function SchedulingDashboard(props: {
           </p>
         </Link>
       </div>
-    </main>
+    </>
   );
 }
 
 export function AdminDashboard(props: {
-  stats: DashboardStats;
+  stats: DashboardStats | null;
   contentStats?: ContentCreatorDashboardStats;
   shopName: string;
   merchantType: MerchantType;
   timeZone: string;
+  features: ShopFeatures;
 }) {
-  if (isContentCreatorMerchant(props.merchantType)) {
-    return (
-      <ContentCreatorDashboard
-        stats={
-          props.contentStats ?? {
-            planCount: 0,
-            activePlanCount: 0,
-            contentBlockCount: 0,
-            plans: [],
-          }
-        }
-        shopName={props.shopName}
-        merchantType={props.merchantType}
-      />
-    );
-  }
+  const emptyContent = {
+    planCount: 0,
+    activePlanCount: 0,
+    contentBlockCount: 0,
+    plans: [],
+  };
+  const showScheduling = props.features.scheduling && props.stats;
+  const showMemberships = props.features.memberships;
 
   return (
-    <SchedulingDashboard
-      stats={props.stats}
-      shopName={props.shopName}
-      merchantType={props.merchantType}
-      timeZone={props.timeZone}
-    />
+    <main className={pageMain}>
+      <div>
+        <h1 className={pageTitle}>Dashboard</h1>
+        <p className={pageSubtitle}>
+          Overview for {props.shopName}{" "}
+          <span className={badge}>{merchantTypeLabel(props.merchantType)}</span>
+        </p>
+      </div>
+
+      {showScheduling ? (
+        <SchedulingDashboard
+          stats={props.stats!}
+          shopName={props.shopName}
+          merchantType={props.merchantType}
+          timeZone={props.timeZone}
+          showHeader={false}
+        />
+      ) : null}
+
+      {showMemberships ? (
+        <ContentCreatorDashboard
+          stats={props.contentStats ?? emptyContent}
+          shopName={props.shopName}
+          merchantType={props.merchantType}
+          showHeader={false}
+        />
+      ) : null}
+
+      {!showScheduling && !showMemberships ? (
+        <section className={card}>
+          <h2 className={cardTitle}>No features enabled</h2>
+          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+            Ask the platform admin to enable Scheduling, Memberships, Events, or Payments for this
+            account.
+          </p>
+        </section>
+      ) : null}
+    </main>
   );
 }

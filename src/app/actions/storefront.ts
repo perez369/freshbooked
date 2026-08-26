@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOwnerSession } from "@/lib/owner-auth";
-import { isContentCreatorMerchant } from "@/lib/merchant-types";
 import { resolveRequestContext } from "@/lib/request-context";
 import { addContentBlockToLayout } from "@/lib/storefront-layout-db";
 
@@ -130,7 +129,7 @@ export async function addContentBlock(
 
   const ctx = await resolveRequestContext();
   const isContentCreator =
-    ctx.kind === "tenant" && isContentCreatorMerchant(ctx.shop.merchantType);
+    ctx.kind === "tenant" && ctx.shop.features.memberships;
 
   const title = String(formData.get("title") ?? "").trim() || null;
   const body = String(formData.get("body") ?? "").trim();
@@ -187,7 +186,7 @@ export async function updateContentBlock(
 
   const ctx = await resolveRequestContext();
   const isContentCreator =
-    ctx.kind === "tenant" && isContentCreatorMerchant(ctx.shop.merchantType);
+    ctx.kind === "tenant" && ctx.shop.features.memberships;
 
   const id = String(formData.get("id") ?? "");
   const title = String(formData.get("title") ?? "").trim() || null;

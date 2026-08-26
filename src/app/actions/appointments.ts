@@ -162,9 +162,15 @@ export async function createAppointment(
   const occurrenceCountRaw = String(formData.get("occurrenceCount") ?? "");
   const recurrenceEndDate = String(formData.get("recurrenceEndDate") ?? "").trim();
 
+  const smsConsent = String(formData.get("smsConsent") ?? "") === "on";
+  const smsConsentRequired = String(formData.get("smsConsentRequired") ?? "") === "on";
+
   if (!shopSlug) return { error: "Missing shop." };
   if (!clientName) return { error: "Client name is required." };
   if (!hasContactMethod(email, phone)) return { error: "Add an email or phone number." };
+  if (smsConsentRequired && phone && !smsConsent) {
+    return { error: "Please consent to SMS messages when providing a phone number." };
+  }
   if (!date || !time) return { error: "Date and time are required." };
   if (!stylistId || !serviceId) return { error: "Pick a stylist and a service." };
 
@@ -648,13 +654,190 @@ export async function updateAppointmentByToken(
   }
 }
 
-export async function deleteAppointmentByToken(token: string) {
+export type CancelByTokenResult = {
+  error?: string;
+  ok?: boolean;
+  /** deleted | requested | already_requested */
+  outcome?: "deleted" | "requested" | "already_requested";
+};
+
+async function sendCancelRequestEmail(params: {
+  ownerEmail: string;
+  shopName: string;
+  shopSlug: string;
+  timeZone: string;
+  clientName: string;
+  startAt: Date;
+  serviceName: string;
+  stylistName: string;
+}) {
+  const { headers } = await import("next/headers");
+  const { defaultTenantHostname } = await import("@/lib/platform-host");
+  const { formatTimeInTimeZone } = await import("@/lib/timezone");
+  const { logEmailToConsole, sendTransactionalEmail } = await import(
+    "@/lib/transactional-email"
+  );
+
+  const hdrs = await headers();
+  const fallbackHost = defaultTenantHostname(params.shopSlug);
+  const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? fallbackHost;
+  const protoHeader = hdrs.get("x-forwarded-proto");
+  const proto =
+    protoHeader ?? (host.includes("localhost") || host.startsWith("127.") ? "http" : "https");
+  const origin = `${proto}://${host}`;
+  const scheduleUrl = `${origin}/admin/schedule`;
+  const at = formatTimeInTimeZone(params.startAt, params.timeZone);
+  const day = params.startAt.toLocaleDateString("en-US", { timeZone: params.timeZone });
+  const subject = `Cancellation request — ${params.shopName}`;
+  const text = `${params.clientName} requested to cancel their appointment on ${day} at ${at}.\n\nService: ${params.serviceName}\nStylist: ${params.stylistName}\n\nReview in Schedule:\n${scheduleUrl}`;
+  const html = `<p><strong>${params.clientName}</strong> requested to cancel their appointment on <strong>${day}</strong> at <strong>${at}</strong>.</p><p>Service: <strong>${params.serviceName}</strong><br/>Stylist: <strong>${params.stylistName}</strong></p><p><a href="${scheduleUrl}">Open Schedule</a></p>`;
+
+  try {
+    await sendTransactionalEmail({ to: params.ownerEmail, subject, text, html });
+  } catch (error) {
+    if (process.env.NODE_ENV === "development") {
+      logEmailToConsole(params.ownerEmail, subject, text);
+      return;
+    }
+    console.error("Cancel request email failed", error);
+  }
+}
+
+/** Customer-facing cancel / cancel-request via manage link. */
+export async function cancelAppointmentByToken(token: string): Promise<CancelByTokenResult> {
+  const {
+    cancellationCutoffMessage,
+    isCancellationPolicy,
+    isWithinCancellationCutoff,
+  } = await import("@/lib/cancellation-policy");
+
   const existing = await prisma.appointment.findUnique({
     where: { manageToken: token },
-    select: { id: true },
+    include: {
+      service: { select: { name: true } },
+      stylist: { select: { name: true } },
+      shop: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          timezone: true,
+          cancellationPolicy: true,
+          cancellationMinHoursBefore: true,
+          owner: { select: { email: true } },
+        },
+      },
+    },
   });
-  if (!existing) return;
+  if (!existing) return { error: "Appointment not found." };
+
+  const policy = isCancellationPolicy(existing.shop.cancellationPolicy)
+    ? existing.shop.cancellationPolicy
+    : "allow";
+
+  if (policy === "disallow") {
+    return {
+      error: "This shop does not allow online cancellations. Please contact them directly.",
+    };
+  }
+
+  if (existing.cancelRequestedAt) {
+    return { ok: true, outcome: "already_requested" };
+  }
+
+  if (
+    !isWithinCancellationCutoff(existing.startAt, existing.shop.cancellationMinHoursBefore)
+  ) {
+    return { error: cancellationCutoffMessage(existing.shop.cancellationMinHoursBefore) };
+  }
+
+  if (policy === "require_approval") {
+    await prisma.appointment.update({
+      where: { id: existing.id },
+      data: { cancelRequestedAt: new Date() },
+    });
+    await sendCancelRequestEmail({
+      ownerEmail: existing.shop.owner.email,
+      shopName: existing.shop.name,
+      shopSlug: existing.shop.slug,
+      timeZone: existing.shop.timezone,
+      clientName: existing.clientName,
+      startAt: existing.startAt,
+      serviceName: existing.service.name,
+      stylistName: existing.stylist.name,
+    });
+    revalidatePath(`/manage/${token}`);
+    revalidatePath("/admin/schedule");
+    revalidatePath("/admin");
+    return { ok: true, outcome: "requested" };
+  }
+
   await prisma.appointment.delete({ where: { id: existing.id } });
   revalidatePath("/");
   revalidatePath("/admin");
+  return { ok: true, outcome: "deleted" };
+}
+
+/** @deprecated Prefer cancelAppointmentByToken */
+export async function deleteAppointmentByToken(token: string) {
+  await cancelAppointmentByToken(token);
+}
+
+export async function approveCancelRequest(
+  shopSlug: string,
+  appointmentId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const shop = await resolveShopFromSlug(shopSlug);
+  if (!shop) return { ok: false, error: "Shop not found." };
+  try {
+    await requireOwnerSession(shop.id);
+  } catch {
+    return { ok: false, error: "Sign in required." };
+  }
+
+  const existing = await prisma.appointment.findFirst({
+    where: { id: appointmentId, shopId: shop.id },
+    select: { id: true, cancelRequestedAt: true },
+  });
+  if (!existing) return { ok: false, error: "Appointment not found." };
+  if (!existing.cancelRequestedAt) {
+    return { ok: false, error: "No cancellation request pending." };
+  }
+
+  await prisma.appointment.delete({ where: { id: existing.id } });
+  revalidatePath("/");
+  revalidatePath("/admin");
+  revalidatePath("/admin/schedule");
+  return { ok: true };
+}
+
+export async function denyCancelRequest(
+  shopSlug: string,
+  appointmentId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const shop = await resolveShopFromSlug(shopSlug);
+  if (!shop) return { ok: false, error: "Shop not found." };
+  try {
+    await requireOwnerSession(shop.id);
+  } catch {
+    return { ok: false, error: "Sign in required." };
+  }
+
+  const existing = await prisma.appointment.findFirst({
+    where: { id: appointmentId, shopId: shop.id },
+    select: { id: true, cancelRequestedAt: true },
+  });
+  if (!existing) return { ok: false, error: "Appointment not found." };
+  if (!existing.cancelRequestedAt) {
+    return { ok: false, error: "No cancellation request pending." };
+  }
+
+  await prisma.appointment.update({
+    where: { id: existing.id },
+    data: { cancelRequestedAt: null },
+  });
+  revalidatePath("/");
+  revalidatePath("/admin");
+  revalidatePath("/admin/schedule");
+  return { ok: true };
 }

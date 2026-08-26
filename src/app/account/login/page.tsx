@@ -23,7 +23,7 @@ export default async function CustomerLoginPage({ searchParams }: Props) {
   return (
     <CustomerLoginForm
       shopName={ctx.shop.name}
-      merchantType={ctx.shop.merchantType}
+      features={ctx.shop.features}
       nextPath={nextPath}
     />
   );

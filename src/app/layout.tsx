@@ -42,7 +42,11 @@ export default async function RootLayout({
         {adminRoute || tenantStorefront ? (
           children
         ) : (
-          <AppShell context={context} platformSession={platformSession}>
+          <AppShell
+            context={context}
+            platformSession={platformSession}
+            pathname={pathname}
+          >
             {children}
           </AppShell>
         )}

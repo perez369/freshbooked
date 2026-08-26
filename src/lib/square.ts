@@ -390,3 +390,38 @@ export async function createSquarePayment(options: {
   if (!data.payment?.id) throw new Error("Payment failed.");
   return { id: data.payment.id, status: data.payment.status };
 }
+
+export async function createSquareRefund(options: {
+  accessToken: string;
+  paymentId: string;
+  amountCents: number;
+  currency?: string;
+  idempotencyKey: string;
+  reason?: string;
+}): Promise<{ id: string; status: string; amountCents: number }> {
+  const data = await squareFetch<{
+    refund?: {
+      id: string;
+      status: string;
+      amount_money?: { amount: number; currency: string };
+    };
+  }>("/v2/refunds", {
+    accessToken: options.accessToken,
+    body: {
+      idempotency_key: options.idempotencyKey,
+      payment_id: options.paymentId,
+      amount_money: {
+        amount: options.amountCents,
+        currency: options.currency ?? "USD",
+      },
+      reason: options.reason?.slice(0, 192) || undefined,
+    },
+  });
+
+  if (!data.refund?.id) throw new Error("Refund failed.");
+  return {
+    id: data.refund.id,
+    status: data.refund.status,
+    amountCents: data.refund.amount_money?.amount ?? options.amountCents,
+  };
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useTransition } from "react";
 import {
   addDomainToAccount,
   removeDomain,
@@ -9,8 +9,11 @@ import {
   updateShopOwner,
   type PlatformFormState,
 } from "@/app/actions/platform";
+import { startOwnerImpersonation } from "@/app/actions/impersonate";
 import type { PlatformAccountSummary } from "@/components/platform-accounts";
+import { FeatureFlagsFields } from "@/components/feature-flags-fields";
 import { MerchantTypeSelect } from "@/components/merchant-type-select";
+import { featuresFromShop } from "@/lib/shop-features";
 import { formatPlatformFeePercent } from "@/lib/square-billing-utils";
 import {
   btn,
@@ -31,6 +34,7 @@ function isManagedStoreHost(hostname: string) {
 
 export function PlatformAccountEdit(props: { account: PlatformAccountSummary }) {
   const { account } = props;
+  const [impersonatePending, startImpersonate] = useTransition();
 
   const [accountState, accountAction, accountPending] = useActionState(
     updateAccount,
@@ -55,6 +59,24 @@ export function PlatformAccountEdit(props: { account: PlatformAccountSummary }) 
         <p className={pageSubtitle}>
           Update configuration for <span className="font-medium">{account.name}</span>.
         </p>
+        <div className="mt-3">
+          <button
+            type="button"
+            disabled={impersonatePending}
+            className={btn}
+            onClick={() => {
+              startImpersonate(async () => {
+                await startOwnerImpersonation(account.id);
+              });
+            }}
+          >
+            {impersonatePending ? "Opening…" : "Access as merchant"}
+          </button>
+          <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+            Opens this shop&apos;s admin as the owner for support. A banner lets you end the
+            session.
+          </p>
+        </div>
       </div>
 
       <section className={card}>
@@ -78,6 +100,7 @@ export function PlatformAccountEdit(props: { account: PlatformAccountSummary }) 
             <input name="tagline" defaultValue={account.tagline ?? ""} className={input} />
           </label>
           <MerchantTypeSelect defaultValue={account.merchantType} />
+          <FeatureFlagsFields defaults={featuresFromShop(account)} />
           <label>
             <span className={labelUpper}>FreshBooked platform fee (%)</span>
             <input

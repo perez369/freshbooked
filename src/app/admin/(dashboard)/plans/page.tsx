@@ -1,12 +1,9 @@
-import { notFound } from "next/navigation";
 import { AdminPlansPage } from "@/components/admin-plans-page";
-import { isContentCreatorMerchant } from "@/lib/merchant-types";
-import { requireTenantAdminPage } from "@/lib/owner-page";
+import { requireShopFeaturePage } from "@/lib/owner-page";
 import { prisma } from "@/lib/prisma";
 
 export default async function PlansPage() {
-  const { ctx } = await requireTenantAdminPage();
-  if (!isContentCreatorMerchant(ctx.shop.merchantType)) notFound();
+  const { ctx } = await requireShopFeaturePage("memberships");
 
   const plans = await prisma.contentPlan.findMany({
     where: { shopId: ctx.shop.id },

@@ -14,6 +14,7 @@ import {
   formatPrice,
   SelectionCard,
 } from "@/components/booking-step-ui";
+import { SmsConsentField } from "@/components/sms-consent-field";
 import { type WeeklyRecurrenceRangeMode } from "@/lib/appointment-recurrence";
 import { btn, btnSm, card, cardText, cardTitle, input, labelUpper } from "@/lib/ui-classes";
 
@@ -65,7 +66,13 @@ export function ConsumerBookWizard(props: {
   const [clientName, setClientName] = useState(defaultClientName ?? "");
   const [email, setEmail] = useState(defaultEmail ?? "");
   const [phone, setPhone] = useState(defaultPhone ?? "");
+  const [smsConsent, setSmsConsent] = useState(false);
   const [recurrenceMode, setRecurrenceMode] = useState<RecurrenceMode>("none");
+  const phoneProvided = Boolean(phone.trim());
+  const canContinueFromClient =
+    Boolean(clientName.trim()) &&
+    (Boolean(email.trim()) || phoneProvided) &&
+    (!phoneProvided || smsConsent);
   const [rangeMode, setRangeMode] = useState<WeeklyRecurrenceRangeMode>("count");
   const [occurrenceCount, setOccurrenceCount] = useState<RecurrenceOccurrenceCount>(4);
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
@@ -248,20 +255,32 @@ export function ConsumerBookWizard(props: {
             <span className={labelUpper}>Phone</span>
             <input
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPhone(next);
+                if (!next.trim()) setSmsConsent(false);
+              }}
               type="tel"
               autoComplete="tel"
               disabled={preview}
               className={input}
             />
           </label>
+          {phoneProvided ? (
+            <SmsConsentField
+              checked={smsConsent}
+              onChange={setSmsConsent}
+              disabled={preview}
+              required
+            />
+          ) : null}
           <div className="flex justify-between gap-2 pt-2">
             <button type="button" disabled={preview} onClick={() => goBack("client")} className={btnSm}>
               Back
             </button>
             <button
               type="button"
-              disabled={preview || !clientName.trim() || (!email.trim() && !phone.trim())}
+              disabled={preview || !canContinueFromClient}
               onClick={() => goNext("client")}
               className={btn}
             >
@@ -324,6 +343,10 @@ export function ConsumerBookWizard(props: {
           <input type="hidden" name="clientName" value={clientName} />
           <input type="hidden" name="email" value={email} />
           <input type="hidden" name="phone" value={phone} />
+          <input type="hidden" name="smsConsentRequired" value="on" />
+          {phoneProvided && smsConsent ? (
+            <input type="hidden" name="smsConsent" value="on" />
+          ) : null}
           <input type="hidden" name="isFlexible" value={waitlistEnabled ? "on" : ""} />
           <input
             type="hidden"

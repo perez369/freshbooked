@@ -14,6 +14,18 @@ type Props = {
   buttonLabel: string;
 };
 
+type SquareCardStyle = Record<string, Record<string, string>>;
+
+type SquareCard = {
+  attach: (selector: string) => Promise<void>;
+  tokenize: () => Promise<{
+    status: string;
+    token?: string;
+    errors?: { message?: string }[];
+  }>;
+  destroy: () => Promise<void>;
+};
+
 declare global {
   interface Window {
     Square?: {
@@ -21,18 +33,100 @@ declare global {
         applicationId: string,
         locationId: string,
       ) => Promise<{
-        card: () => Promise<{
-          attach: (selector: string) => Promise<void>;
-          tokenize: () => Promise<{
-            status: string;
-            token?: string;
-            errors?: { message?: string }[];
-          }>;
-          destroy: () => Promise<void>;
-        }>;
+        card: (options?: { style?: SquareCardStyle }) => Promise<SquareCard>;
       }>;
     };
   }
+}
+
+/** Match app zinc palette (globals.css prefers-color-scheme dark). */
+function squareCardStyle(dark: boolean): SquareCardStyle {
+  if (dark) {
+    return {
+      ".input-container": {
+        borderColor: "#3f3f46",
+        borderRadius: "8px",
+        borderWidth: "1px",
+      },
+      ".input-container.is-focus": {
+        borderColor: "#a1a1aa",
+      },
+      ".input-container.is-error": {
+        borderColor: "#f87171",
+      },
+      ".message-text": {
+        color: "#a1a1aa",
+      },
+      ".message-icon": {
+        color: "#a1a1aa",
+      },
+      ".message-text.is-error": {
+        color: "#f87171",
+      },
+      ".message-icon.is-error": {
+        color: "#f87171",
+      },
+      input: {
+        backgroundColor: "#09090b",
+        color: "#fafafa",
+        fontSize: "14px",
+      },
+      "input::placeholder": {
+        color: "#71717a",
+      },
+      "input.is-focus::placeholder": {
+        color: "#71717a",
+      },
+      "input.is-error": {
+        color: "#f87171",
+      },
+    };
+  }
+
+  return {
+    ".input-container": {
+      borderColor: "#d4d4d8",
+      borderRadius: "8px",
+      borderWidth: "1px",
+    },
+    ".input-container.is-focus": {
+      borderColor: "#71717a",
+    },
+    ".input-container.is-error": {
+      borderColor: "#dc2626",
+    },
+    ".message-text": {
+      color: "#71717a",
+    },
+    ".message-icon": {
+      color: "#71717a",
+    },
+    ".message-text.is-error": {
+      color: "#dc2626",
+    },
+    ".message-icon.is-error": {
+      color: "#dc2626",
+    },
+    input: {
+      backgroundColor: "#fafafa",
+      color: "#18181b",
+      fontSize: "14px",
+    },
+    "input::placeholder": {
+      color: "#71717a",
+    },
+    "input.is-focus::placeholder": {
+      color: "#71717a",
+    },
+    "input.is-error": {
+      color: "#dc2626",
+    },
+  };
+}
+
+function prefersDarkMode(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
 function loadSquareScript(src: string): Promise<void> {
@@ -62,12 +156,17 @@ export function PlanSubscribeCheckout(props: Props) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
-  const cardRef = useRef<{ destroy: () => Promise<void>; tokenize: () => Promise<{
-    status: string;
-    token?: string;
-    errors?: { message?: string }[];
-  }> } | null>(null);
+  const cardRef = useRef<SquareCard | null>(null);
   const containerId = `square-card-${planId}`;
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => setDarkMode(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -80,7 +179,9 @@ export function PlanSubscribeCheckout(props: Props) {
         await loadSquareScript(scriptSrc);
         if (cancelled || !window.Square) return;
         const payments = await window.Square.payments(applicationId, locationId);
-        const card = await payments.card();
+        const card = await payments.card({
+          style: squareCardStyle(darkMode || prefersDarkMode()),
+        });
         await card.attach(`#${containerId}`);
         if (cancelled) {
           await card.destroy();
@@ -103,7 +204,7 @@ export function PlanSubscribeCheckout(props: Props) {
       cardRef.current = null;
       if (card) void card.destroy();
     };
-  }, [open, applicationId, locationId, scriptSrc, containerId]);
+  }, [open, applicationId, locationId, scriptSrc, containerId, darkMode]);
 
   async function onPay() {
     if (!cardRef.current) return;

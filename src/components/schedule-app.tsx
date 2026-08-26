@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState, useTransition, type FormEvent } from "rea
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  approveCancelRequest,
+  denyCancelRequest,
   deleteAppointment,
   updateAppointment,
   type AppointmentFormState,
@@ -53,6 +55,7 @@ export type AppointmentRow = {
   startAt: string;
   seriesId: string | null;
   seriesIndex: number | null;
+  cancelRequestedAt: string | null;
   stylist: Stylist;
   service: Service;
 };
@@ -159,6 +162,22 @@ export function ScheduleApp(props: {
       await deleteAppointment(shopSlug, appointment.id, scope);
       setPendingDelete(null);
       setDeleteScope("single");
+      router.refresh();
+    });
+  }
+
+  function onApproveCancel(appointment: AppointmentRow) {
+    startTransition(async () => {
+      await approveCancelRequest(shopSlug, appointment.id);
+      setEditing(null);
+      router.refresh();
+    });
+  }
+
+  function onDenyCancel(appointment: AppointmentRow) {
+    startTransition(async () => {
+      await denyCancelRequest(shopSlug, appointment.id);
+      setEditing(null);
       router.refresh();
     });
   }
@@ -324,6 +343,11 @@ export function ScheduleApp(props: {
                           <p className="text-sm text-zinc-600 dark:text-zinc-400">
                             {a.stylist.name} · {a.service.name} ({formatPrice(a.service.priceCents)})
                           </p>
+                          {a.cancelRequestedAt ? (
+                            <p className="mt-2 inline-flex rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
+                              Cancellation requested
+                            </p>
+                          ) : null}
                           {a.phone ? (
                             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{a.phone}</p>
                           ) : null}
@@ -333,7 +357,25 @@ export function ScheduleApp(props: {
                             </p>
                           ) : null}
                         </div>
-                        <div className="flex shrink-0 gap-2 sm:flex-col">
+                        <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col">
+                          {a.cancelRequestedAt ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onApproveCancel(a)}
+                                className="rounded-lg border border-amber-300 bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:bg-amber-700"
+                              >
+                                Approve cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDenyCancel(a)}
+                                className={btn}
+                              >
+                                Deny
+                              </button>
+                            </>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => {
@@ -399,6 +441,29 @@ export function ScheduleApp(props: {
                 Close
               </button>
             </div>
+            {editing.cancelRequestedAt ? (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/50 dark:bg-amber-950/40">
+                <p className="text-sm font-medium text-amber-950 dark:text-amber-100">
+                  Customer requested cancellation
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onApproveCancel(editing)}
+                    className="rounded-lg border border-amber-300 bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
+                  >
+                    Approve cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDenyCancel(editing)}
+                    className={btn}
+                  >
+                    Deny request
+                  </button>
+                </div>
+              </div>
+            ) : null}
             <form onSubmit={handleUpdateSubmit} className="mt-3 flex flex-col gap-3">
               <input type="hidden" name="shopSlug" value={shopSlug} />
               <input type="hidden" name="id" value={editing.id} />

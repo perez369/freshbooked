@@ -5,10 +5,23 @@ import { signOutPlatform } from "@/app/actions/auth";
 import { navLink, pageMain, btn } from "@/lib/ui-classes";
 import { BrandMark } from "@/components/brand-mark";
 
-function SiteFooter() {
+function SiteFooter(props: { showLegalLinks?: boolean }) {
   return (
     <footer className="mt-auto border-t border-zinc-200/80 bg-white py-4 dark:border-zinc-800/80 dark:bg-zinc-950">
       <div className="mx-auto max-w-6xl px-4 text-center sm:px-6">
+        {props.showLegalLinks ? (
+          <nav
+            className="mb-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400"
+            aria-label="Legal"
+          >
+            <Link href="/terms" className="underline hover:text-zinc-700 dark:hover:text-zinc-200">
+              Terms of Service
+            </Link>
+            <Link href="/privacy" className="underline hover:text-zinc-700 dark:hover:text-zinc-200">
+              Privacy Policy
+            </Link>
+          </nav>
+        ) : null}
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           © {new Date().getFullYear()} FreshBooked
         </p>
@@ -57,9 +70,11 @@ function ShellHeader(props: {
 export function AppShell(props: {
   context: RequestContext;
   platformSession: PlatformSession | null;
+  pathname?: string;
   children: React.ReactNode;
 }) {
-  const { context, platformSession, children } = props;
+  const { context, platformSession, pathname, children } = props;
+  const showLegalLinks = pathname === "/login";
 
   if (context.kind === "unknown-domain") {
     return (
@@ -76,7 +91,7 @@ export function AppShell(props: {
             </p>
           </div>
         </main>
-        <SiteFooter />
+        <SiteFooter showLegalLinks={showLegalLinks} />
       </div>
     );
   }
@@ -107,7 +122,7 @@ export function AppShell(props: {
           }
         />
         <div className="flex flex-1 flex-col">{children}</div>
-        <SiteFooter />
+        <SiteFooter showLegalLinks={showLegalLinks} />
       </div>
     );
   }

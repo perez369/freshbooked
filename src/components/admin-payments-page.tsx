@@ -1,21 +1,116 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import {
   disconnectSquare,
+  refundPayment,
   startSquareOAuth,
+  type RefundPaymentFormState,
+  type ShopPaymentRow,
   type SquareConnectFormState,
 } from "@/app/actions/square";
 import { formatPlatformFeePercent } from "@/lib/square-billing-utils";
 import {
   btn,
+  btnSm,
   card,
   cardText,
   cardTitle,
+  input,
+  labelUpper,
   pageMain,
   pageSubtitle,
   pageTitle,
+  tableHead,
+  tableRow,
+  tableWrap,
 } from "@/lib/ui-classes";
+
+function formatPrice(cents: number, currency = "USD") {
+  return (cents / 100).toLocaleString(undefined, { style: "currency", currency });
+}
+
+function statusLabel(status: string) {
+  return status.replaceAll("_", " ");
+}
+
+function PaymentRefundRow(props: { payment: ShopPaymentRow }) {
+  const remaining = props.payment.amountCents - props.payment.refundedCents;
+  const canRefund =
+    (props.payment.status === "completed" || props.payment.status === "partially_refunded") &&
+    remaining > 0;
+
+  const [state, action, pending] = useActionState(
+    refundPayment,
+    {} as RefundPaymentFormState,
+  );
+  const [amount, setAmount] = useState((remaining / 100).toFixed(2));
+
+  useEffect(() => {
+    if (state.ok) setAmount((remaining / 100).toFixed(2));
+  }, [state.ok, remaining]);
+
+  return (
+    <tr className={tableRow}>
+      <td className="px-3 py-3 align-top text-sm text-zinc-800 dark:text-zinc-200">
+        <div className="font-medium">{props.payment.memberName}</div>
+        <div className="text-xs text-zinc-500 dark:text-zinc-400">{props.payment.memberEmail}</div>
+        {props.payment.planName ? (
+          <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{props.payment.planName}</div>
+        ) : null}
+      </td>
+      <td className="px-3 py-3 align-top text-sm text-zinc-800 dark:text-zinc-200">
+        {new Date(props.payment.createdAt).toLocaleString()}
+      </td>
+      <td className="px-3 py-3 align-top text-sm text-zinc-800 dark:text-zinc-200">
+        <div>{formatPrice(props.payment.amountCents, props.payment.currency)}</div>
+        {props.payment.refundedCents > 0 ? (
+          <div className="text-xs text-zinc-500 dark:text-zinc-400">
+            Refunded {formatPrice(props.payment.refundedCents, props.payment.currency)}
+          </div>
+        ) : null}
+      </td>
+      <td className="px-3 py-3 align-top text-sm capitalize text-zinc-800 dark:text-zinc-200">
+        {statusLabel(props.payment.status)}
+      </td>
+      <td className="px-3 py-3 align-top text-sm">
+        {canRefund ? (
+          <form action={action} className="flex min-w-[12rem] flex-col gap-2">
+            <input type="hidden" name="paymentId" value={props.payment.id} />
+            <div>
+              <label className={labelUpper} htmlFor={`refund-${props.payment.id}`}>
+                Amount (USD)
+              </label>
+              <input
+                id={`refund-${props.payment.id}`}
+                name="amountDollars"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder={(remaining / 100).toFixed(2)}
+                className={input}
+                inputMode="decimal"
+              />
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Up to {formatPrice(remaining, props.payment.currency)}. Leave blank for full remaining.
+              </p>
+            </div>
+            <button type="submit" disabled={pending} className={btnSm}>
+              {pending ? "Refunding…" : "Refund"}
+            </button>
+            {state.error ? (
+              <p className="text-xs text-red-600 dark:text-red-400">{state.error}</p>
+            ) : null}
+            {state.ok && state.message ? (
+              <p className="text-xs text-green-700 dark:text-green-400">{state.message}</p>
+            ) : null}
+          </form>
+        ) : (
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">—</span>
+        )}
+      </td>
+    </tr>
+  );
+}
 
 export function AdminPaymentsPage(props: {
   connected: boolean;
@@ -27,6 +122,7 @@ export function AdminPaymentsPage(props: {
   sandbox: boolean;
   flash?: "connected" | "error";
   errorCode?: string | null;
+  payments: ShopPaymentRow[];
 }) {
   const [disconnectState, disconnectAction, disconnectPending] = useActionState(
     disconnectSquare,
@@ -164,6 +260,37 @@ export function AdminPaymentsPage(props: {
                 Square app credentials are not configured for this environment yet.
               </p>
             )}
+          </div>
+        )}
+      </section>
+
+      <section className={card}>
+        <h2 className={cardTitle}>Recent charges</h2>
+        <p className={cardText}>
+          Issue full or partial refunds for membership charges. Platform fees are returned
+          proportionally by Square.
+        </p>
+
+        {props.payments.length === 0 ? (
+          <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-400">No charges yet.</p>
+        ) : (
+          <div className={`mt-4 ${tableWrap}`}>
+            <table className="w-full min-w-[40rem] border-collapse text-left">
+              <thead className={tableHead}>
+                <tr>
+                  <th className="px-3 py-2 font-medium">Member</th>
+                  <th className="px-3 py-2 font-medium">Date</th>
+                  <th className="px-3 py-2 font-medium">Amount</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="px-3 py-2 font-medium">Refund</th>
+                </tr>
+              </thead>
+              <tbody>
+                {props.payments.map((payment) => (
+                  <PaymentRefundRow key={payment.id} payment={payment} />
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

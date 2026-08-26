@@ -1,11 +1,16 @@
 import { notFound } from "next/navigation";
 import { ManageBookingClient } from "@/components/manage-booking-client";
 import {
+  isCancellationPolicy,
+  type CancellationPolicy,
+} from "@/lib/cancellation-policy";
+import {
   getAppointmentByManageToken,
   getServicesForShop,
   getStylistsForShop,
 } from "@/lib/schedule-queries";
 import { resolveRequestContext } from "@/lib/request-context";
+import { prisma } from "@/lib/prisma";
 
 type Props = { params: Promise<{ token: string }> };
 
@@ -17,10 +22,23 @@ export default async function ManageBookingPage({ params }: Props) {
   const appointment = await getAppointmentByManageToken(token);
   if (!appointment || appointment.shopId !== ctx.shop.id) notFound();
 
-  const [stylists, services] = await Promise.all([
+  const [stylists, services, shopPolicy] = await Promise.all([
     getStylistsForShop(ctx.shop.id),
     getServicesForShop(ctx.shop.id),
+    prisma.shop.findUniqueOrThrow({
+      where: { id: ctx.shop.id },
+      select: {
+        cancellationPolicy: true,
+        cancellationMinHoursBefore: true,
+      },
+    }),
   ]);
+
+  const cancellationPolicy: CancellationPolicy = isCancellationPolicy(
+    shopPolicy.cancellationPolicy,
+  )
+    ? shopPolicy.cancellationPolicy
+    : "allow";
 
   return (
     <ManageBookingClient
@@ -39,6 +57,9 @@ export default async function ManageBookingPage({ params }: Props) {
       serviceId={appointment.serviceId}
       stylists={stylists}
       services={services}
+      cancellationPolicy={cancellationPolicy}
+      cancellationMinHoursBefore={shopPolicy.cancellationMinHoursBefore}
+      cancelRequestedAt={appointment.cancelRequestedAt?.toISOString() ?? null}
     />
   );
 }

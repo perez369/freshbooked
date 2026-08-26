@@ -6,7 +6,6 @@ import {
   getActiveSubscription,
   requireCustomerSession,
 } from "@/lib/customer-auth";
-import { isContentCreatorMerchant } from "@/lib/merchant-types";
 import { prisma } from "@/lib/prisma";
 import { resolveRequestContext } from "@/lib/request-context";
 import { activatePaidSubscription } from "@/lib/square-billing";
@@ -18,10 +17,10 @@ export type SubscriptionFormState = {
   ok?: boolean;
 };
 
-async function getContentCreatorShop() {
+async function getMembershipsShop() {
   const ctx = await resolveRequestContext();
   if (ctx.kind !== "tenant") return null;
-  if (!isContentCreatorMerchant(ctx.shop.merchantType)) return null;
+  if (!ctx.shop.features.memberships) return null;
   return ctx.shop;
 }
 
@@ -30,7 +29,7 @@ export async function subscribeToPlan(
   _prev: SubscriptionFormState,
   formData: FormData,
 ): Promise<SubscriptionFormState> {
-  const shop = await getContentCreatorShop();
+  const shop = await getMembershipsShop();
   if (!shop) return { error: "Not available." };
 
   let session;
@@ -100,7 +99,7 @@ export async function subscribeWithSquareCard(input: {
   planId: string;
   sourceId: string;
 }): Promise<SubscriptionFormState> {
-  const shopRow = await getContentCreatorShop();
+  const shopRow = await getMembershipsShop();
   if (!shopRow) return { error: "Not available." };
 
   let session;
@@ -114,6 +113,10 @@ export async function subscribeWithSquareCard(input: {
   const sourceId = input.sourceId?.trim();
   if (!planId) return { error: "Select a plan." };
   if (!sourceId) return { error: "Card details are required." };
+
+  if (!shopRow.features.payments) {
+    return { error: "Payments are not enabled for this shop." };
+  }
 
   const shop = await prisma.shop.findUnique({
     where: { id: shopRow.id },
@@ -173,7 +176,7 @@ export async function cancelSubscription(
   _prev: SubscriptionFormState,
   _formData: FormData,
 ): Promise<SubscriptionFormState> {
-  const shop = await getContentCreatorShop();
+  const shop = await getMembershipsShop();
   if (!shop) return { error: "Not available." };
 
   let session;
@@ -223,7 +226,7 @@ export async function regenerateCalendarFeedToken(): Promise<SubscriptionFormSta
   }
 
   try {
-    if (isContentCreatorMerchant(ctx.shop.merchantType)) {
+    if (ctx.shop.features.memberships) {
       const sub = await getActiveSubscription(ctx.shop.id, session.userId);
       if (sub) {
         await prisma.contentSubscription.update({
