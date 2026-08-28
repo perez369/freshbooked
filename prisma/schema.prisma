@@ -95,11 +95,155 @@ model Shop {
   calendarEvents CalendarEvent[]
   customerMemberships ShopCustomerMembership[]
   storefrontBlocks ShopStorefrontBlock[]
+  shopThemes    ShopTheme[]
+  pages         ShopPage[]
+  mediaAssets   ShopMediaAsset[]
+  menus         ShopMenu[]
+  blockCodes    ShopStorefrontBlockCode[]
   payments      Payment[]
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
   @@index([ownerId])
+}
+
+/** First-party theme catalog entry (e.g. Classic). */
+model Theme {
+  id              String      @id @default(cuid())
+  slug            String      @unique
+  name            String
+  description     String?
+  version         Int         @default(1)
+  previewImageUrl String?
+  active          Boolean     @default(true)
+  shopThemes      ShopTheme[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+/** A shop's installed theme with draft + published settings. */
+model ShopTheme {
+  id                 String   @id @default(cuid())
+  shopId             String
+  shop               Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  themeId            String
+  theme              Theme    @relation(fields: [themeId], references: [id], onDelete: Restrict)
+  /** Merchant-facing install name (renamable). */
+  name               String
+  /** Editor working copy of theme settings JSON. */
+  draftSettings      Json
+  /** Live storefront settings JSON. */
+  publishedSettings  Json
+  publishedAt        DateTime?
+  /** Currently selected theme for this shop (live storefront). */
+  isActive           Boolean  @default(true)
+  /** Shared theme CSS from styles/theme.css in theme packages. */
+  sharedCssSource    String   @default("") @db.Text
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  blockCodes         ShopStorefrontBlockCode[]
+  storefrontBlocks   ShopStorefrontBlock[]
+
+  @@index([shopId, themeId])
+  @@index([shopId, isActive])
+}
+
+/** Merchant-created storefront page (custom URL under /pages/{slug}). */
+model ShopPage {
+  id              String                @id @default(cuid())
+  shopId          String
+  shop            Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  slug            String
+  title           String
+  metaTitle       String?
+  metaDescription String?
+  visible         Boolean               @default(true)
+  sortOrder       Int                   @default(0)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  storefrontBlocks ShopStorefrontBlock[]
+
+  @@unique([shopId, slug])
+  @@index([shopId, sortOrder])
+}
+
+/** Uploaded storefront media (Vercel Blob). */
+model ShopMediaAsset {
+  id          String   @id @default(cuid())
+  shopId      String
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  url         String
+  pathname    String
+  contentType String?
+  sizeBytes   Int?
+  width       Int?
+  height      Int?
+  alt         String?
+  filename    String?
+  createdAt   DateTime @default(now())
+
+  @@index([shopId, createdAt])
+  @@unique([shopId, pathname])
+}
+
+/** Navigation menu (Shopify-style), e.g. main-menu or footer. */
+model ShopMenu {
+  id        String         @id @default(cuid())
+  shopId    String
+  shop      Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  handle    String
+  title     String
+  items     ShopMenuItem[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@unique([shopId, handle])
+  @@index([shopId])
+}
+
+model ShopMenuItem {
+  id           String        @id @default(cuid())
+  menuId       String
+  menu         ShopMenu      @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  parentId     String?
+  parent       ShopMenuItem? @relation("MenuItemTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children     ShopMenuItem[] @relation("MenuItemTree")
+  label        String
+  /** home | custom | section | account | calendar | page */
+  linkType     String        @default("custom")
+  /** Custom URL/path, section block type, or page slug for page links. */
+  linkValue    String?
+  openInNewTab Boolean       @default(false)
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([menuId, sortOrder])
+  @@index([parentId])
+}
+
+/** Merchant-editable Liquid block code: sections/handle.liquid + schemas/handle.schema. */
+model ShopStorefrontBlockCode {
+  id           String    @id @default(cuid())
+  shopId       String
+  shop         Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  shopThemeId  String
+  shopTheme    ShopTheme @relation(fields: [shopThemeId], references: [id], onDelete: Cascade)
+  /** Filename stem, e.g. "hero" → sections/hero.liquid + schemas/hero.schema in packages */
+  handle       String
+  title        String
+  liquidSource String    @db.Text
+  schemaSource String    @db.Text
+  /** Section CSS from styles/{handle}.css in theme packages. */
+  cssSource    String    @default("") @db.Text
+  /** Seeded system block (hero, about, …). Custom blocks can be deleted. */
+  system       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([shopThemeId, handle])
+  @@index([shopId])
+  @@index([shopThemeId])
 }
 
 model ContentPlan {
@@ -239,6 +383,11 @@ model ShopStorefrontBlock {
   id             String            @id @default(cuid())
   shopId         String
   shop           Shop              @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  shopThemeId    String
+  shopTheme      ShopTheme         @relation(fields: [shopThemeId], references: [id], onDelete: Cascade)
+  /** Null = homepage layout for this theme install. */
+  shopPageId     String?
+  shopPage       ShopPage?         @relation(fields: [shopPageId], references: [id], onDelete: Cascade)
   blockType      String
   contentBlockId String?
   contentBlock   ShopContentBlock? @relation(fields: [contentBlockId], references: [id], onDelete: Cascade)
@@ -250,6 +399,7 @@ model ShopStorefrontBlock {
   updatedAt      DateTime          @updatedAt
 
   @@index([shopId, sortOrder])
+  @@index([shopThemeId, shopPageId, sortOrder])
   @@index([contentBlockId])
 }
 

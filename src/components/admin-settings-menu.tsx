@@ -5,17 +5,47 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { navLink } from "@/lib/ui-classes";
 
-type SettingsLink = { href: string; label: string };
+type SettingsLink = {
+  href: string;
+  label: string;
+  /**
+   * How to detect the active route.
+   * - prefix (default): pathname === href or starts with href/
+   * - exact: pathname === href only
+   * - storefront-blocks / storefront-code: theme-scoped editor routes
+   */
+  match?: "prefix" | "exact" | "storefront-blocks" | "storefront-code";
+};
 
-export function AdminSettingsMenu(props: { links: SettingsLink[] }) {
-  const { links } = props;
+function linkIsActive(pathname: string, link: SettingsLink) {
+  switch (link.match) {
+    case "exact":
+      return pathname === link.href;
+    case "storefront-blocks":
+      return (
+        pathname === "/admin/storefront/blocks" ||
+        /\/admin\/storefront\/[^/]+\/blocks$/.test(pathname)
+      );
+    case "storefront-code":
+      return (
+        pathname === "/admin/storefront/code" ||
+        /\/admin\/storefront\/[^/]+\/code$/.test(pathname)
+      );
+    default:
+      return pathname === link.href || pathname.startsWith(`${link.href}/`);
+  }
+}
+
+export function AdminSettingsMenu(props: {
+  links: SettingsLink[];
+  label?: string;
+}) {
+  const { links, label = "Settings" } = props;
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const active = links.some(
-    (l) => pathname === l.href || pathname.startsWith(`${l.href}/`),
-  );
+  const active = links.some((link) => linkIsActive(pathname, link));
 
   useEffect(() => {
     if (!open) return;
@@ -44,7 +74,7 @@ export function AdminSettingsMenu(props: { links: SettingsLink[] }) {
           active ? "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100" : ""
         }`}
       >
-        Settings
+        {label}
         <span aria-hidden className="text-[10px] opacity-70">
           {open ? "▴" : "▾"}
         </span>
@@ -55,8 +85,7 @@ export function AdminSettingsMenu(props: { links: SettingsLink[] }) {
           className="absolute left-0 z-30 mt-1 min-w-[11rem] rounded-xl border border-zinc-200 bg-white p-1 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:left-auto sm:right-0"
         >
           {links.map((link) => {
-            const isCurrent =
-              pathname === link.href || pathname.startsWith(`${link.href}/`);
+            const isCurrent = linkIsActive(pathname, link);
             return (
               <Link
                 key={link.href}

@@ -1,4 +1,5 @@
-export const STOREFRONT_BLOCK_TYPES = [
+/** Known system block handles (also seeded as .liquid / .schema code). */
+export const SYSTEM_STOREFRONT_BLOCK_TYPES = [
   "hero",
   "about",
   "services",
@@ -10,7 +11,10 @@ export const STOREFRONT_BLOCK_TYPES = [
   "calendar_subscribe",
 ] as const;
 
-export type StorefrontBlockType = (typeof STOREFRONT_BLOCK_TYPES)[number];
+export type SystemStorefrontBlockType = (typeof SYSTEM_STOREFRONT_BLOCK_TYPES)[number];
+
+/** Any layout block type: system handle or custom Liquid block handle. */
+export type StorefrontBlockType = string;
 
 export const BUILTIN_STOREFRONT_BLOCKS: StorefrontBlockType[] = [
   "hero",
@@ -18,15 +22,6 @@ export const BUILTIN_STOREFRONT_BLOCKS: StorefrontBlockType[] = [
   "services",
   "staff",
   "booking",
-  "contact",
-  "calendar_subscribe",
-];
-
-/** Built-in sections for content creator storefronts (no booking). */
-export const CONTENT_CREATOR_BUILTIN_BLOCKS: StorefrontBlockType[] = [
-  "hero",
-  "about",
-  "plans",
   "contact",
   "calendar_subscribe",
 ];
@@ -47,35 +42,43 @@ export const DEFAULT_CONTENT_CREATOR_STOREFRONT_LAYOUT: StorefrontBlockType[] = 
   "contact",
 ];
 
-export const STOREFRONT_BLOCK_LABELS: Record<StorefrontBlockType, string> = {
-  hero: "Hero headline",
+export const STOREFRONT_BLOCK_LABELS: Record<string, string> = {
+  hero: "Hero",
   about: "About",
-  services: "Services list",
-  staff: "Staff / team",
+  services: "Services",
+  staff: "Team",
   booking: "Booking",
-  contact: "Contact info",
+  contact: "Contact",
   content: "Custom content",
   plans: "Membership plans",
   calendar_subscribe: "Calendar subscribe",
+  "rich-text": "Rich text",
 };
 
-export const STOREFRONT_BLOCK_DESCRIPTIONS: Record<StorefrontBlockType, string> = {
-  hero: "Main headline and intro text at the top of your page.",
-  about: "About section from your storefront settings.",
+export const STOREFRONT_BLOCK_DESCRIPTIONS: Record<string, string> = {
+  hero: "Main headline and intro at the top of your page.",
+  about: "About section powered by Liquid.",
   services: "List of bookable services and prices.",
-  staff: "Team members with optional Instagram profiles.",
-  booking: "Online appointment booking (form or step-by-step wizard).",
-  contact: "Email, phone, and address from storefront settings.",
-  content: "A custom text section you created in Content.",
-  plans: "Subscription tiers, pricing, and what's included.",
-  calendar_subscribe: "Invite members to add your calendar (opens the follow page).",
+  staff: "Team members.",
+  booking: "Online appointment booking (interactive).",
+  contact: "Email, phone, and address.",
+  content: "A custom text section from Content.",
+  plans: "Subscription tiers and pricing.",
+  calendar_subscribe: "Invite members to follow your calendar.",
+  "rich-text": "Freeform Liquid rich text section.",
 };
 
-export function isStorefrontBlockType(value: string): value is StorefrontBlockType {
-  return (STOREFRONT_BLOCK_TYPES as readonly string[]).includes(value);
+/** Blocks that can appear more than once on a page. */
+export const MULTI_INSTANCE_BLOCK_HANDLES = new Set(["content", "rich-text"]);
+
+export function isMultiInstanceBlock(blockType: string): boolean {
+  return MULTI_INSTANCE_BLOCK_HANDLES.has(blockType) || !SYSTEM_STOREFRONT_BLOCK_TYPES.includes(blockType as SystemStorefrontBlockType);
 }
 
-/** Builtin blocks available in the layout editor for a shop's enabled features. */
+export function isStorefrontBlockType(value: string): boolean {
+  return Boolean(value.trim());
+}
+
 export function builtinBlocksForFeatures(features: {
   scheduling: boolean;
   memberships: boolean;
@@ -92,10 +95,10 @@ export function builtinBlocksForFeatures(features: {
   if (features.memberships || features.events) {
     blocks.push("calendar_subscribe");
   }
+  blocks.push("rich-text");
   return blocks;
 }
 
-/** Initial storefront layout when a shop is created (no existing blocks). */
 export function defaultLayoutForFeatures(features: {
   scheduling: boolean;
   memberships: boolean;
@@ -121,16 +124,26 @@ export type StorefrontLayoutItem = {
   settings: Record<string, unknown> | null;
 };
 
-export function layoutItemLabel(item: StorefrontLayoutItem): string {
+export function layoutItemLabel(
+  item: StorefrontLayoutItem,
+  codeTitleByHandle?: Record<string, string>,
+): string {
   if (item.blockType === "content" && item.contentTitle) {
     return item.contentTitle;
   }
-  return STOREFRONT_BLOCK_LABELS[item.blockType];
+  return (
+    codeTitleByHandle?.[item.blockType] ||
+    STOREFRONT_BLOCK_LABELS[item.blockType] ||
+    item.blockType
+  );
 }
 
 export function layoutItemDescription(item: StorefrontLayoutItem): string {
   if (item.blockType === "content") {
     return "Custom content block";
   }
-  return STOREFRONT_BLOCK_DESCRIPTIONS[item.blockType];
+  return (
+    STOREFRONT_BLOCK_DESCRIPTIONS[item.blockType] ||
+    "Liquid block — edit code and schema in the Code editor."
+  );
 }

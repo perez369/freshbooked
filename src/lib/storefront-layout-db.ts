@@ -4,9 +4,30 @@ import {
   defaultLayoutForFeatures,
   type StorefrontLayoutItem,
 } from "@/lib/storefront-blocks";
+import { ensureActiveShopTheme } from "@/lib/shop-theme";
+import { layoutScopeWhere } from "@/lib/storefront-layout-scope";
 
-export async function ensureDefaultStorefrontLayout(shopId: string) {
-  const count = await prisma.shopStorefrontBlock.count({ where: { shopId } });
+async function resolveThemeId(shopId: string, shopThemeId?: string) {
+  if (shopThemeId) {
+    const row = await prisma.shopTheme.findFirst({
+      where: { id: shopThemeId, shopId },
+      select: { id: true },
+    });
+    if (!row) return null;
+    return row.id;
+  }
+  return (await ensureActiveShopTheme(shopId)).shopThemeId;
+}
+
+export async function ensureDefaultStorefrontLayout(
+  shopId: string,
+  shopThemeId?: string,
+) {
+  const themeId = await resolveThemeId(shopId, shopThemeId);
+  if (!themeId) return;
+
+  const scope = layoutScopeWhere(themeId, null);
+  const count = await prisma.shopStorefrontBlock.count({ where: scope });
   if (count > 0) return;
 
   const shop = await prisma.shop.findUnique({
@@ -27,6 +48,8 @@ export async function ensureDefaultStorefrontLayout(shopId: string) {
   await prisma.shopStorefrontBlock.createMany({
     data: defaultLayout.map((blockType, index) => ({
       shopId,
+      shopThemeId: themeId,
+      shopPageId: null,
       blockType,
       sortOrder: index,
       visible: true,
@@ -44,6 +67,8 @@ export async function ensureDefaultStorefrontLayout(shopId: string) {
     await prisma.shopStorefrontBlock.create({
       data: {
         shopId,
+        shopThemeId: themeId,
+        shopPageId: null,
         blockType: "content",
         contentBlockId: block.id,
         sortOrder: order++,
@@ -53,9 +78,18 @@ export async function ensureDefaultStorefrontLayout(shopId: string) {
   }
 }
 
-export async function addContentBlockToLayout(shopId: string, contentBlockId: string) {
+export async function addContentBlockToLayout(
+  shopId: string,
+  contentBlockId: string,
+  shopThemeId?: string,
+  shopPageId?: string | null,
+) {
+  const themeId = await resolveThemeId(shopId, shopThemeId);
+  if (!themeId) return;
+
+  const scope = layoutScopeWhere(themeId, shopPageId);
   const maxOrder = await prisma.shopStorefrontBlock.aggregate({
-    where: { shopId },
+    where: scope,
     _max: { sortOrder: true },
   });
   const sortOrder = (maxOrder._max.sortOrder ?? -1) + 1;
@@ -63,6 +97,8 @@ export async function addContentBlockToLayout(shopId: string, contentBlockId: st
   await prisma.shopStorefrontBlock.create({
     data: {
       shopId,
+      shopThemeId: themeId,
+      shopPageId: shopPageId ?? null,
       blockType: "content",
       contentBlockId,
       sortOrder,
@@ -71,17 +107,17 @@ export async function addContentBlockToLayout(shopId: string, contentBlockId: st
   });
 }
 
-export async function getStorefrontLayout(shopId: string): Promise<StorefrontLayoutItem[]> {
-  await ensureDefaultStorefrontLayout(shopId);
-
-  const blocks = await prisma.shopStorefrontBlock.findMany({
-    where: { shopId },
-    orderBy: { sortOrder: "asc" },
-    include: {
-      contentBlock: { select: { title: true } },
-    },
-  });
-
+function mapLayoutRows(
+  blocks: Array<{
+    id: string;
+    blockType: string;
+    contentBlockId: string | null;
+    sortOrder: number;
+    visible: boolean;
+    settings: unknown;
+    contentBlock: { title: string | null } | null;
+  }>,
+): StorefrontLayoutItem[] {
   return blocks.map((b) => {
     const blockType =
       b.blockType === "booking_wizard"
@@ -104,11 +140,43 @@ export async function getStorefrontLayout(shopId: string): Promise<StorefrontLay
   });
 }
 
-export async function getVisibleStorefrontLayout(shopId: string) {
-  await ensureDefaultStorefrontLayout(shopId);
+export async function getStorefrontLayout(
+  shopId: string,
+  shopThemeId?: string,
+  shopPageId?: string | null,
+): Promise<StorefrontLayoutItem[]> {
+  const themeId = await resolveThemeId(shopId, shopThemeId);
+  if (!themeId) return [];
+
+  if (shopPageId == null) {
+    await ensureDefaultStorefrontLayout(shopId, themeId);
+  }
+
+  const blocks = await prisma.shopStorefrontBlock.findMany({
+    where: layoutScopeWhere(themeId, shopPageId),
+    orderBy: { sortOrder: "asc" },
+    include: {
+      contentBlock: { select: { title: true } },
+    },
+  });
+
+  return mapLayoutRows(blocks);
+}
+
+export async function getVisibleStorefrontLayout(
+  shopId: string,
+  shopThemeId?: string,
+  shopPageId?: string | null,
+) {
+  const themeId = await resolveThemeId(shopId, shopThemeId);
+  if (!themeId) return [];
+
+  if (shopPageId == null) {
+    await ensureDefaultStorefrontLayout(shopId, themeId);
+  }
 
   return prisma.shopStorefrontBlock.findMany({
-    where: { shopId, visible: true },
+    where: { ...layoutScopeWhere(themeId, shopPageId), visible: true },
     orderBy: { sortOrder: "asc" },
     include: {
       contentBlock: true,

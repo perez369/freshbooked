@@ -42,6 +42,8 @@ yarn-error.log*
 /prisma/dev.db
 /prisma/dev.db-journal
 
+# Local merchant theme workshop (zip → import in admin; not deployed)
+/themes/
 
 .vercel
 .env*

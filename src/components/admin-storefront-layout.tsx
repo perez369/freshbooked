@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useState, useTransition } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -13,12 +13,19 @@ import {
   addContentBlock,
   type ContentBlockFormState,
 } from "@/app/actions/storefront";
+import {
+  discardThemeDraft,
+  publishTheme,
+  saveThemeDraft,
+} from "@/app/actions/theme";
 import { StorefrontBlocksView } from "@/components/storefront-blocks-view";
 import {
   StorefrontBlockSettingsPanel,
   type LayoutContentBlock,
   type ShopBlockCopySettings,
 } from "@/components/storefront-block-settings-panel";
+import { SchemaDrivenBlockSettings } from "@/components/schema-driven-block-settings";
+import { StorefrontMenusEditor } from "@/components/storefront-menus-editor";
 import { StorefrontSiteSettingsPanel } from "@/components/storefront-site-settings-panel";
 import type { StorefrontLayoutItem, StorefrontBlockType } from "@/lib/storefront-blocks";
 import {
@@ -27,8 +34,15 @@ import {
   STOREFRONT_BLOCK_DESCRIPTIONS,
   STOREFRONT_BLOCK_LABELS,
 } from "@/lib/storefront-blocks";
+import type { BlockCodeDto } from "@/lib/storefront-block-code";
+import type { StorefrontBlockRenderOutput } from "@/lib/storefront-block-liquid-render";
 import { CONTENT_BLOCK_KINDS } from "@/lib/content-block-kinds";
+import type { MediaAssetDto } from "@/lib/shop-media";
+import { resolveThemeMediaFields } from "@/lib/shop-media";
+import type { ShopThemeState } from "@/lib/shop-theme";
 import type { StorefrontPreviewData } from "@/lib/storefront-preview-data";
+import type { MenuDto } from "@/lib/storefront-menus";
+import { themePrimaryColor, type ThemeSettings } from "@/lib/storefront-theme";
 import {
   badge,
   btn,
@@ -44,7 +58,14 @@ import {
 type ContentOption = { id: string; title: string | null; kind: string };
 type ContentPlanOption = { id: string; name: string };
 
-type SidebarMode = "list" | "block" | "site-settings" | "add" | "add-content";
+type SidebarMode =
+  | "list"
+  | "block"
+  | "site-settings"
+  | "menus"
+  | "layout-settings"
+  | "add"
+  | "add-content";
 
 function DragHandle() {
   return (
@@ -77,6 +98,11 @@ function BlockTypeCard(props: {
 }
 
 export function AdminStorefrontLayoutPage(props: {
+  shopThemeId: string;
+  shopPageId?: string | null;
+  pageTitle?: string;
+  backHref?: string;
+  backLabel?: string;
   layout: StorefrontLayoutItem[];
   availableBuiltin: string[];
   availableContent: ContentOption[];
@@ -85,9 +111,17 @@ export function AdminStorefrontLayoutPage(props: {
   contentBlocks: Record<string, LayoutContentBlock>;
   plans: ContentPlanOption[];
   isContentCreator: boolean;
+  theme: ShopThemeState;
+  mediaAssets: MediaAssetDto[];
+  menus: MenuDto[];
+  shopPages: Array<{ slug: string; title: string; visible: boolean }>;
+  blockCodes: BlockCodeDto[];
+  liquidRender: StorefrontBlockRenderOutput;
 }) {
   const router = useRouter();
   const [items, setItems] = useState(props.layout);
+  const [theme, setTheme] = useState(props.theme);
+  const [liquidRender, setLiquidRender] = useState(props.liquidRender);
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>("list");
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [hoveredBlockId, setHoveredBlockId] = useState<string | null>(null);
@@ -97,14 +131,26 @@ export function AdminStorefrontLayoutPage(props: {
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const codeTitleByHandle = Object.fromEntries(
+    props.blockCodes.map((c) => [c.handle, c.title]),
+  );
+
   const [addContentState, addContentAction, addContentPending] = useActionState(
     addContentBlock,
     {} as ContentBlockFormState,
   );
 
   useEffect(() => {
+    setLiquidRender(props.liquidRender);
+  }, [props.liquidRender]);
+
+  useEffect(() => {
     setItems(props.layout);
   }, [props.layout]);
+
+  useEffect(() => {
+    setTheme(props.theme);
+  }, [props.theme]);
 
   useEffect(() => {
     if (addContentState.ok && addContentState.layoutBlockId) {
@@ -116,9 +162,31 @@ export function AdminStorefrontLayoutPage(props: {
 
   const selectedBlock = items.find((item) => item.id === selectedBlockId) ?? null;
   const siteSettingsActive = sidebarMode === "site-settings";
-  const highlightedBlockId = siteSettingsActive
-    ? null
-    : selectedBlockId ?? hoveredBlockId;
+  const menusActive = sidebarMode === "menus";
+  const layoutSettingsActive = sidebarMode === "layout-settings";
+  const highlightedBlockId =
+    siteSettingsActive || menusActive || layoutSettingsActive
+      ? null
+      : selectedBlockId ?? hoveredBlockId;
+  const mediaLookup = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const asset of props.mediaAssets) {
+      if (asset.filename) map.set(asset.filename.toLowerCase(), asset.url);
+      const base = asset.pathname.split("/").pop();
+      if (base) map.set(base.toLowerCase(), asset.url);
+    }
+    return map;
+  }, [props.mediaAssets]);
+
+  const draftSettings = theme.draftSettings;
+  const previewTheme = resolveThemeMediaFields(draftSettings, mediaLookup);
+  const previewData = {
+    ...props.previewData,
+    theme: previewTheme,
+    accentColor: themePrimaryColor(draftSettings),
+  };
+  const layoutCode =
+    props.blockCodes.find((code) => code.handle === "layout") ?? null;
 
   function openBlock(blockId: string) {
     setSelectedBlockId(blockId);
@@ -129,6 +197,18 @@ export function AdminStorefrontLayoutPage(props: {
   function openSiteSettings() {
     setSelectedBlockId(null);
     setSidebarMode("site-settings");
+    setError(null);
+  }
+
+  function openMenus() {
+    setSelectedBlockId(null);
+    setSidebarMode("menus");
+    setError(null);
+  }
+
+  function openLayoutSettings() {
+    setSelectedBlockId(null);
+    setSidebarMode("layout-settings");
     setError(null);
   }
 
@@ -213,7 +293,12 @@ export function AdminStorefrontLayoutPage(props: {
 
   function handleAddBuiltin(blockType: string) {
     startTransition(async () => {
-      const result = await addStorefrontBlock(blockType);
+      const result = await addStorefrontBlock(
+        blockType,
+        undefined,
+        props.shopThemeId,
+        props.shopPageId ?? null,
+      );
       if (result.error) {
         setError(result.error);
         return;
@@ -229,7 +314,12 @@ export function AdminStorefrontLayoutPage(props: {
 
   function handleAddExistingContent(contentId: string) {
     startTransition(async () => {
-      const result = await addStorefrontBlock("content", contentId);
+      const result = await addStorefrontBlock(
+        "content",
+        contentId,
+        props.shopThemeId,
+        props.shopPageId ?? null,
+      );
       if (result.error) {
         setError(result.error);
         return;
@@ -243,27 +333,73 @@ export function AdminStorefrontLayoutPage(props: {
     });
   }
 
+  const editingCustomPage = Boolean(props.shopPageId);
+  const listBackHref = props.backHref ?? "/admin/storefront";
+  const listBackLabel = props.backLabel ?? "Back to storefront";
+
   const sidebarTitle =
     sidebarMode === "site-settings"
-      ? "Site settings"
-      : sidebarMode === "block" && selectedBlock
-        ? layoutItemLabel(selectedBlock)
-        : sidebarMode === "add"
-          ? "Add block"
-          : sidebarMode === "add-content"
-            ? "New content block"
-            : "Storefront";
+      ? "Theme settings"
+      : sidebarMode === "layout-settings"
+        ? "Page layout"
+        : sidebarMode === "menus"
+          ? "Navigation menus"
+          : sidebarMode === "block" && selectedBlock
+            ? layoutItemLabel(selectedBlock, codeTitleByHandle)
+            : sidebarMode === "add"
+              ? "Add block"
+              : sidebarMode === "add-content"
+                ? "New content block"
+                : editingCustomPage
+                  ? props.pageTitle ?? "Page"
+                  : "Storefront";
 
   const sidebarSubtitle =
     sidebarMode === "list"
-      ? "Click any section to edit. Drag to reorder."
+      ? editingCustomPage
+        ? `Editing “${props.pageTitle ?? "Page"}” in “${theme.name}”. Click any section to edit.`
+        : `Editing “${theme.name}”. Click any section to edit. Drag to reorder.`
       : sidebarMode === "site-settings"
-        ? "Tagline and colors for your whole site."
-        : sidebarMode === "add"
-          ? "Choose a block type to add to your page."
-          : sidebarMode === "add-content"
-            ? "Write your content — it will be added to the page."
-            : "Edit this section's settings.";
+        ? "Logo, colors, fonts, and CSS."
+        : sidebarMode === "layout-settings"
+          ? "Full-page chrome from layout.liquid / layout.schema."
+          : sidebarMode === "menus"
+            ? "Edit links for the header and footer navigation."
+            : sidebarMode === "add"
+              ? "Choose a block type to add to your page."
+              : sidebarMode === "add-content"
+                ? "Write your content — it will be added to the page."
+                : "Edit this section using fields from its schema.";
+
+  function handlePublish() {
+    startTransition(async () => {
+      const result = await publishTheme(props.shopThemeId);
+      if (result.error) {
+        setError(result.error);
+        setMessage(null);
+        return;
+      }
+      if (result.theme) setTheme(result.theme);
+      setError(null);
+      setMessage("Theme published to live site.");
+      router.refresh();
+    });
+  }
+
+  function handleDiscardDraft() {
+    startTransition(async () => {
+      const result = await discardThemeDraft(props.shopThemeId);
+      if (result.error) {
+        setError(result.error);
+        setMessage(null);
+        return;
+      }
+      if (result.theme) setTheme(result.theme);
+      setError(null);
+      setMessage("Draft discarded.");
+      router.refresh();
+    });
+  }
 
   return (
     <div className="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,45%)_minmax(0,1fr)] lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:grid-rows-1 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
@@ -278,12 +414,33 @@ export function AdminStorefrontLayoutPage(props: {
               ← Back
             </button>
           ) : (
-            <Link href="/admin" className={`${navLink} -ml-2.5 inline-flex`}>
-              ← Back to dashboard
+            <Link href={listBackHref} className={`${navLink} -ml-2.5 inline-flex`}>
+              ← {listBackLabel}
             </Link>
           )}
           <h1 className={`${pageTitle} mt-2`}>{sidebarTitle}</h1>
           <p className={pageSubtitle}>{sidebarSubtitle}</p>
+          {theme.hasUnpublishedChanges ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className={badge}>Unpublished changes</span>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={handlePublish}
+                className={btnSm}
+              >
+                Publish theme
+              </button>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={handleDiscardDraft}
+                className="text-xs text-zinc-500 underline hover:text-zinc-800 dark:hover:text-zinc-200"
+              >
+                Discard draft
+              </button>
+            </div>
+          ) : null}
           {message ? (
             <p className="mt-2 text-sm text-green-700 dark:text-green-400">{message}</p>
           ) : null}
@@ -309,10 +466,44 @@ export function AdminStorefrontLayoutPage(props: {
                   </span>
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-50">
-                      Site settings
+                      Theme settings
                     </span>
                     <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">
-                      Accent color
+                      Colors, fonts, layout, CSS
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openLayoutSettings}
+                  className="mt-2 flex w-full items-start gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-left transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900/60 dark:hover:border-zinc-700"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-sm shadow-sm dark:bg-zinc-800">
+                    ▦
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-50">
+                      Page layout
+                    </span>
+                    <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">
+                      Full-page layout.liquid settings
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openMenus}
+                  className="mt-2 flex w-full items-start gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-left transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900/60 dark:hover:border-zinc-700"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-sm shadow-sm dark:bg-zinc-800">
+                    ☰
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-50">
+                      Navigation menus
+                    </span>
+                    <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">
+                      Header and footer links
                     </span>
                   </span>
                 </button>
@@ -363,10 +554,10 @@ export function AdminStorefrontLayoutPage(props: {
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
-                              {layoutItemLabel(item)}
+                              {layoutItemLabel(item, codeTitleByHandle)}
                             </p>
                             <span className={badge}>
-                              {STOREFRONT_BLOCK_LABELS[item.blockType]}
+                              {STOREFRONT_BLOCK_LABELS[item.blockType] || item.blockType}
                             </span>
                           </div>
                           <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
@@ -446,8 +637,53 @@ export function AdminStorefrontLayoutPage(props: {
 
           {sidebarMode === "site-settings" ? (
             <StorefrontSiteSettingsPanel
-              accentColor={props.shopSettings.accentColor}
+              theme={theme}
+              shopThemeId={props.shopThemeId}
+              mediaAssets={props.mediaAssets}
+              menus={props.menus}
+              onThemeChange={setTheme}
             />
+          ) : null}
+
+          {sidebarMode === "layout-settings" ? (
+            layoutCode ? (
+              <SchemaDrivenBlockSettings
+                blockCode={layoutCode}
+                settings={theme.draftSettings.layoutSettings}
+                mediaAssets={props.mediaAssets}
+                onChange={(layoutSettings) => {
+                  const nextDraft = {
+                    ...theme.draftSettings,
+                    layoutSettings: layoutSettings as ThemeSettings["layoutSettings"],
+                  };
+                  setTheme({
+                    ...theme,
+                    draftSettings: nextDraft,
+                    hasUnpublishedChanges: true,
+                  });
+                }}
+                persist={async (layoutSettings) => {
+                  const nextDraft = {
+                    ...theme.draftSettings,
+                    layoutSettings: layoutSettings as ThemeSettings["layoutSettings"],
+                  };
+                  const fd = new FormData();
+                  fd.set("shopThemeId", props.shopThemeId);
+                  fd.set("settingsJson", JSON.stringify(nextDraft));
+                  const result = await saveThemeDraft({}, fd);
+                  if (result.theme) setTheme(result.theme);
+                  if (result.error) setError(result.error);
+                }}
+              />
+            ) : (
+              <p className={cardText}>
+                Create layout.liquid in the Code editor to control the full page.
+              </p>
+            )
+          ) : null}
+
+          {sidebarMode === "menus" ? (
+            <StorefrontMenusEditor menus={props.menus} pages={props.shopPages} />
           ) : null}
 
           {sidebarMode === "add" ? (
@@ -460,9 +696,14 @@ export function AdminStorefrontLayoutPage(props: {
               {props.availableBuiltin.map((type) => (
                 <BlockTypeCard
                   key={type}
-                  title={STOREFRONT_BLOCK_LABELS[type as StorefrontBlockType]}
+                  title={
+                    STOREFRONT_BLOCK_LABELS[type] ||
+                    codeTitleByHandle[type] ||
+                    type
+                  }
                   description={
-                    STOREFRONT_BLOCK_DESCRIPTIONS[type as StorefrontBlockType]
+                    STOREFRONT_BLOCK_DESCRIPTIONS[type] ||
+                    "Liquid block from the Code editor."
                   }
                   disabled={isPending}
                   onClick={() => handleAddBuiltin(type)}
@@ -493,6 +734,7 @@ export function AdminStorefrontLayoutPage(props: {
               className="space-y-3"
               key={addContentState.ok ? "added" : "form"}
             >
+              <input type="hidden" name="shopThemeId" value={props.shopThemeId} />
               <label>
                 <span className={labelUpper}>Type</span>
                 <select name="kind" className={input} defaultValue="text">
@@ -565,6 +807,8 @@ export function AdminStorefrontLayoutPage(props: {
                 contentBlocks={props.contentBlocks}
                 plans={props.plans}
                 isContentCreator={props.isContentCreator}
+                mediaAssets={props.mediaAssets}
+                blockCodes={props.blockCodes}
                 onBlockSettingsChange={handleBlockSettingsChange}
                 onContentDeleted={() => {
                   backToList();
@@ -578,21 +822,44 @@ export function AdminStorefrontLayoutPage(props: {
 
       <div className="flex min-h-0 flex-col overflow-hidden bg-zinc-100 dark:bg-zinc-900/60">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-white px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-950">
-          <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Preview</p>
-          <Link href="/" target="_blank" className={`${navLink} text-xs`}>
-            Open live site ↗
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Preview</p>
+            {theme.hasUnpublishedChanges ? (
+              <span className="text-xs text-amber-700 dark:text-amber-400">
+                Showing draft theme
+              </span>
+            ) : (
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                Matches published theme
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {theme.hasUnpublishedChanges ? (
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={handlePublish}
+                className={btnSm}
+              >
+                Publish
+              </button>
+            ) : null}
+            <Link href="/" target="_blank" className={`${navLink} text-xs`}>
+              Open live site ↗
+            </Link>
+          </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-6">
-          <div className="mx-auto w-full max-w-3xl overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-zinc-200/60 dark:bg-zinc-900">
+          <div className="min-h-full w-full overflow-hidden bg-white dark:bg-zinc-950">
             <StorefrontBlocksView
               blocks={items}
-              data={props.previewData}
+              data={previewData}
+              pageSegments={liquidRender.pageSegments}
               highlightedBlockId={highlightedBlockId}
               preview
               onSelectBlock={openBlock}
-              className="flex w-full flex-col gap-6 px-4 py-8 sm:px-6"
             />
           </div>
         </div>

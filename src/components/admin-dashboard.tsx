@@ -157,16 +157,16 @@ function ContentCreatorDashboard(props: {
         >
           <p className="font-semibold text-zinc-900 dark:text-zinc-50">Storefront</p>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Customize your homepage look and feel.
+            Manage your live theme, custom pages, and publish changes.
           </p>
         </Link>
         <Link
-          href="/admin/storefront/layout"
+          href="/admin/storefront/blocks"
           className={`${card} transition hover:border-zinc-300 dark:hover:border-zinc-700`}
         >
-          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Page layout</p>
+          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Blocks editor</p>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Choose sections and drag to reorder your storefront.
+            Arrange sections and settings for your live theme.
           </p>
         </Link>
       </div>
@@ -269,16 +269,16 @@ function SchedulingDashboard(props: {
         >
           <p className="font-semibold text-zinc-900 dark:text-zinc-50">Storefront</p>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Customize your homepage look and feel.
+            Manage your live theme, custom pages, and publish changes.
           </p>
         </Link>
         <Link
-          href="/admin/storefront/layout"
+          href="/admin/storefront/blocks"
           className={`${card} transition hover:border-zinc-300 dark:hover:border-zinc-700`}
         >
-          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Page layout</p>
+          <p className="font-semibold text-zinc-900 dark:text-zinc-50">Blocks editor</p>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Choose sections and drag to reorder your storefront.
+            Arrange sections and settings for your live theme.
           </p>
         </Link>
         <Link

@@ -20,6 +20,9 @@ import {
 } from "@/lib/shop-features";
 import { parsePlatformFeePercentInput } from "@/lib/square-billing-utils";
 import { ensureDefaultStorefrontLayout } from "@/lib/storefront-layout-db";
+import { ensureActiveShopTheme } from "@/lib/shop-theme";
+import { ensureDefaultShopMenus } from "@/lib/storefront-menus";
+import { ensureDefaultBlockCodes } from "@/lib/storefront-block-code";
 import {
   addProjectDomain,
   isVercelDomainsConfigured,
@@ -176,6 +179,9 @@ export async function createAccount(
     });
 
     await ensureDefaultStorefrontLayout(createdShopId);
+    await ensureActiveShopTheme(createdShopId);
+    await ensureDefaultShopMenus(createdShopId, features);
+    await ensureDefaultBlockCodes(createdShopId);
 
     if (customHostname && customHostname !== defaultHostname) {
       const vercelError = await provisionCustomDomainOnVercel(customHostname);

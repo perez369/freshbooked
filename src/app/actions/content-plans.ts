@@ -29,7 +29,7 @@ function revalidatePlanPaths() {
   revalidatePath("/admin");
   revalidatePath("/admin/plans");
   revalidatePath("/admin/content");
-  revalidatePath("/admin/storefront/layout");
+  revalidatePath("/admin/storefront/blocks");
 }
 
 function parsePriceCents(raw: string): number | null {

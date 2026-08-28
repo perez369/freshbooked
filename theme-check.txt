@@ -1,0 +1,15 @@
+--- Matriarch Circle cmtc5z6wm000sk7j8qk6zmle6
+draftSettings type: object
+top keys: fonts, colors, logoUrl, bodyFont, customCss, pageWidth, faviconUrl, buttonStyle, headerStyle, headingFont, baseFontSize, cornerRadius, heroImageUrl, showShopName, stickyHeader
+has colors: true
+has settings: false
+has format: false
+parsed primary: #7073D3
+--- Classic cmtalbbzq0001k7ocvpoovzhj
+draftSettings type: object
+top keys: colors, logoUrl, bodyFont, customCss, pageWidth, faviconUrl, buttonStyle, headerStyle, headingFont, baseFontSize, cornerRadius, heroImageUrl, showShopName, stickyHeader, headingWeight
+has colors: true
+has settings: false
+has format: false
+parsed primary: #18181b
+state draft exists: true colors: true

@@ -1,30 +1,19 @@
 "use client";
 
-import { useActionState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useActionState } from "react";
 import {
   deleteContentBlock,
   updateContentBlock,
-  updateStorefrontBlockCopy,
   type ContentBlockFormState,
-  type StorefrontFormState,
 } from "@/app/actions/storefront";
-import { updateStorefrontBlockSettings } from "@/app/actions/storefront-layout";
-import { updateServicesLayout, type ServiceFormState } from "@/app/actions/services";
+import { SchemaDrivenBlockSettings } from "@/components/schema-driven-block-settings";
+import { SectionDesignPanel } from "@/components/section-design-panel";
 import { CONTENT_BLOCK_KINDS, contentBlockKindLabel } from "@/lib/content-block-kinds";
-import type { StorefrontLayoutItem } from "@/lib/storefront-blocks";
-import {
-  bookingBlockSettings,
-  parseBookingBlockStyle,
-  type BookingBlockStyle,
-} from "@/lib/storefront-block-settings";
-import {
-  SERVICES_LAYOUT_DESCRIPTIONS,
-  SERVICES_LAYOUT_LABELS,
-  SERVICES_LAYOUTS,
-  type ServicesLayout,
-} from "@/lib/services-layout";
-import { badge, btn, btnSm, cardText, cardTitle, input, labelUpper } from "@/lib/ui-classes";
+import type { BlockCodeDto } from "@/lib/storefront-block-code";
+import type { StorefrontBlockType, StorefrontLayoutItem } from "@/lib/storefront-blocks";
+import type { MediaAssetDto } from "@/lib/shop-media";
+import type { ServicesLayout } from "@/lib/services-layout";
+import { badge, btn, cardText, input, labelUpper } from "@/lib/ui-classes";
 
 export type ShopBlockCopySettings = {
   tagline: string | null;
@@ -52,31 +41,6 @@ export type LayoutContentBlock = {
 };
 
 type ContentPlanOption = { id: string; name: string };
-
-function CopyForm(props: {
-  blockType: string;
-  children: React.ReactNode;
-}) {
-  const [state, action, pending] = useActionState(
-    updateStorefrontBlockCopy.bind(null, props.blockType),
-    {} as StorefrontFormState,
-  );
-
-  return (
-    <form action={action} className="space-y-3">
-      {props.children}
-      {state.error ? (
-        <p className="text-sm text-red-600 dark:text-red-400">{state.error}</p>
-      ) : null}
-      {state.ok ? (
-        <p className="text-sm text-green-700 dark:text-green-400">Saved.</p>
-      ) : null}
-      <button type="submit" disabled={pending} className={btn}>
-        {pending ? "Saving…" : "Save"}
-      </button>
-    </form>
-  );
-}
 
 function PlanAccessSelect(props: {
   plans: ContentPlanOption[];
@@ -190,39 +154,21 @@ export function StorefrontBlockSettingsPanel(props: {
   contentBlocks: Record<string, LayoutContentBlock>;
   plans: ContentPlanOption[];
   isContentCreator: boolean;
+  mediaAssets: MediaAssetDto[];
+  blockCodes: BlockCodeDto[];
   onBlockSettingsChange: (blockId: string, settings: Record<string, unknown>) => void;
   onContentDeleted: () => void;
 }) {
   const {
     block,
-    shopSettings,
     contentBlocks,
     plans,
     isContentCreator,
+    mediaAssets,
+    blockCodes,
     onBlockSettingsChange,
     onContentDeleted,
   } = props;
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [layoutState, layoutAction, layoutPending] = useActionState(
-    updateServicesLayout,
-    {} as ServiceFormState,
-  );
-
-  const bookingStyle = parseBookingBlockStyle(block.settings);
-
-  function saveBookingStyle(style: BookingBlockStyle) {
-    startTransition(async () => {
-      const result = await updateStorefrontBlockSettings(
-        block.id,
-        bookingBlockSettings(style),
-      );
-      if (result.ok) {
-        onBlockSettingsChange(block.id, bookingBlockSettings(style));
-        router.refresh();
-      }
-    });
-  }
 
   if (block.blockType === "content" && block.contentBlockId) {
     const content = contentBlocks[block.contentBlockId];
@@ -230,219 +176,71 @@ export function StorefrontBlockSettingsPanel(props: {
       return <p className={cardText}>Content block not found.</p>;
     }
     return (
-      <ContentBlockEditor
-        content={content}
-        plans={plans}
-        isContentCreator={isContentCreator}
-        onDeleted={onContentDeleted}
-      />
+      <>
+        <ContentBlockEditor
+          content={content}
+          plans={plans}
+          isContentCreator={isContentCreator}
+          onDeleted={onContentDeleted}
+        />
+        <SectionDesignPanel
+          blockId={block.id}
+          blockType={block.blockType as StorefrontBlockType}
+          settings={block.settings}
+          mediaAssets={mediaAssets}
+          onChange={(settings) => onBlockSettingsChange(block.id, settings)}
+        />
+      </>
     );
   }
 
-  if (block.blockType === "plans") {
-    return (
-      <p className={cardText}>
-        Membership plans are managed under{" "}
-        <a href="/admin/plans" className="font-medium underline">
-          Plans
-        </a>
-        .
-      </p>
-    );
-  }
+  const blockCode = blockCodes.find((c) => c.handle === block.blockType) ?? null;
 
-  if (block.blockType === "staff") {
+  if (blockCode) {
     return (
-      <p className={cardText}>
-        Staff profiles are managed under{" "}
-        <a href="/admin/staff" className="font-medium underline">
-          Team
-        </a>
-        .
-      </p>
+      <div className="space-y-4">
+        {block.blockType === "staff" ? (
+          <p className={cardText}>
+            Team members are managed under{" "}
+            <a href="/admin/staff" className="font-medium underline">
+              Team
+            </a>
+            . Heading and layout come from the schema.
+          </p>
+        ) : null}
+        {block.blockType === "plans" ? (
+          <p className={cardText}>
+            Plans are managed under{" "}
+            <a href="/admin/plans" className="font-medium underline">
+              Plans
+            </a>
+            . Section copy comes from the schema.
+          </p>
+        ) : null}
+        {block.blockType === "services" ? (
+          <p className={cardText}>
+            Services are managed under{" "}
+            <a href="/admin/services" className="font-medium underline">
+              Services
+            </a>
+            . Heading and layout come from the schema.
+          </p>
+        ) : null}
+        <SchemaDrivenBlockSettings
+          blockId={block.id}
+          blockCode={blockCode}
+          settings={block.settings}
+          mediaAssets={mediaAssets}
+          onChange={(settings) => onBlockSettingsChange(block.id, settings)}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="space-y-3">
-      {block.blockType === "hero" ? (
-        <CopyForm blockType="hero">
-          <label>
-            <span className={labelUpper}>Headline</span>
-            <input
-              name="heroHeadline"
-              defaultValue={shopSettings.heroHeadline ?? ""}
-              className={input}
-            />
-          </label>
-          <label>
-            <span className={labelUpper}>Subtext</span>
-            <input
-              name="heroSubtext"
-              defaultValue={shopSettings.heroSubtext ?? ""}
-              className={input}
-            />
-          </label>
-        </CopyForm>
-      ) : null}
-
-      {block.blockType === "about" ? (
-        <CopyForm blockType="about">
-          <label>
-            <span className={labelUpper}>About text</span>
-            <textarea
-              name="aboutText"
-              rows={4}
-              defaultValue={shopSettings.aboutText ?? ""}
-              className={input}
-            />
-          </label>
-        </CopyForm>
-      ) : null}
-
-      {block.blockType === "contact" ? (
-        <CopyForm blockType="contact">
-          <label>
-            <span className={labelUpper}>Email</span>
-            <input
-              name="contactEmail"
-              type="email"
-              defaultValue={shopSettings.contactEmail ?? ""}
-              className={input}
-            />
-          </label>
-          <label>
-            <span className={labelUpper}>Phone</span>
-            <input
-              name="contactPhone"
-              type="tel"
-              defaultValue={shopSettings.contactPhone ?? ""}
-              className={input}
-            />
-          </label>
-          <label>
-            <span className={labelUpper}>Address</span>
-            <input
-              name="addressLine"
-              defaultValue={shopSettings.addressLine ?? ""}
-              className={input}
-            />
-          </label>
-        </CopyForm>
-      ) : null}
-
-      {block.blockType === "calendar_subscribe" ? (
-        <CopyForm blockType="calendar_subscribe">
-          <label>
-            <span className={labelUpper}>Block headline</span>
-            <input
-              name="calendarBlockHeadline"
-              defaultValue={shopSettings.calendarBlockHeadline ?? ""}
-              className={input}
-            />
-          </label>
-          <label>
-            <span className={labelUpper}>Block text</span>
-            <textarea
-              name="calendarBlockBody"
-              rows={3}
-              defaultValue={shopSettings.calendarBlockBody ?? ""}
-              className={input}
-            />
-          </label>
-          <label>
-            <span className={labelUpper}>Follow page headline</span>
-            <input
-              name="calendarPageHeadline"
-              defaultValue={shopSettings.calendarPageHeadline ?? ""}
-              className={input}
-            />
-          </label>
-          <label>
-            <span className={labelUpper}>Follow page text</span>
-            <textarea
-              name="calendarPageBody"
-              rows={4}
-              defaultValue={shopSettings.calendarPageBody ?? ""}
-              className={input}
-            />
-          </label>
-        </CopyForm>
-      ) : null}
-
-      {block.blockType === "booking" ? (
-        <div className="space-y-2">
-          <p className={labelUpper}>Booking style</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(
-              [
-                { id: "form" as const, label: "All-in-one form" },
-                { id: "wizard" as const, label: "Step-by-step" },
-              ] as const
-            ).map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                disabled={pending}
-                onClick={() => saveBookingStyle(option.id)}
-                className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
-                  bookingStyle === option.id
-                    ? "border-zinc-900 ring-1 ring-zinc-900 dark:border-zinc-100 dark:ring-zinc-100"
-                    : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          {pending ? (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">Saving…</p>
-          ) : null}
-        </div>
-      ) : null}
-
-      {block.blockType === "services" ? (
-        <form action={layoutAction} className="space-y-3">
-          <p className={labelUpper}>Services layout</p>
-          <div className="grid gap-2">
-            {SERVICES_LAYOUTS.map((value) => (
-              <label
-                key={value}
-                className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 ${
-                  shopSettings.servicesLayout === value
-                    ? "border-zinc-900 ring-1 ring-zinc-900 dark:border-zinc-100 dark:ring-zinc-100"
-                    : "border-zinc-200 dark:border-zinc-800"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="servicesLayout"
-                  value={value}
-                  defaultChecked={shopSettings.servicesLayout === value}
-                  className="mt-0.5"
-                />
-                <span>
-                  <span className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
-                    {SERVICES_LAYOUT_LABELS[value]}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">
-                    {SERVICES_LAYOUT_DESCRIPTIONS[value]}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-          {layoutState.error ? (
-            <p className="text-sm text-red-600 dark:text-red-400">{layoutState.error}</p>
-          ) : null}
-          {layoutState.ok ? (
-            <p className="text-sm text-green-700 dark:text-green-400">Saved.</p>
-          ) : null}
-          <button type="submit" disabled={layoutPending} className={btn}>
-            {layoutPending ? "Saving…" : "Save"}
-          </button>
-        </form>
-      ) : null}
-    </div>
+    <p className={cardText}>
+      No Liquid/schema files for <code className="text-xs">{block.blockType}</code>. Create{" "}
+      {block.blockType}.liquid and {block.blockType}.schema in the Code editor.
+    </p>
   );
 }

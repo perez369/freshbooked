@@ -37,3 +37,8 @@ body {
     filter: invert(1);
   }
 }
+
+/* Storefront theme tokens (scoped via .sf-theme-root inline styles) */
+.sf-theme-root .sf-btn:hover {
+  opacity: 0.92;
+}

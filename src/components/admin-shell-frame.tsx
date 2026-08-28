@@ -9,7 +9,7 @@ export function AdminShellFrame(props: {
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const fillViewport = pathname === "/admin/storefront/layout";
+  const fillViewport = /\/admin\/storefront\/[^/]+\/blocks$/.test(pathname);
 
   return (
     <div

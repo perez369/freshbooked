@@ -5,6 +5,9 @@ import {
   getServicesForShop,
   getStylistsForShop,
 } from "@/lib/schedule-queries";
+import { getShopThemeSettings } from "@/lib/shop-theme";
+import { buildShopMediaLookup, resolveThemeMediaFields } from "@/lib/shop-media";
+import { themePrimaryColor, type ThemeSettings } from "@/lib/storefront-theme";
 
 export type StorefrontContentBlock = {
   title: string | null;
@@ -41,6 +44,7 @@ export type StorefrontPreviewData = {
   heroHeadline: string | null;
   heroSubtext: string | null;
   accentColor: string | null;
+  theme: ThemeSettings;
   aboutText: string | null;
   contactEmail: string | null;
   contactPhone: string | null;
@@ -64,14 +68,17 @@ export async function getStorefrontPreviewData(
     customerName?: string | null;
     customerEmail?: string | null;
     customerPhone?: string | null;
+    /** Admin editor uses draft; live site uses published. */
+    themeMode?: "draft" | "published";
   },
 ): Promise<StorefrontPreviewData> {
   const customerUserId = options?.customerUserId ?? null;
   const customerName = options?.customerName ?? null;
   const customerEmail = options?.customerEmail ?? null;
   const customerPhone = options?.customerPhone ?? null;
+  const themeMode = options?.themeMode ?? "published";
 
-  const [services, stylists, settings, contentBlocks, plans, subscription] =
+  const [services, stylists, settings, contentBlocks, plans, subscription, themeRaw, mediaLookup] =
     await Promise.all([
       getServicesForShop(shopId),
       getStylistsForShop(shopId),
@@ -119,7 +126,11 @@ export async function getStorefrontPreviewData(
             include: { plan: { select: { id: true, name: true } } },
           })
         : Promise.resolve(null),
+      getShopThemeSettings(shopId, themeMode),
+      buildShopMediaLookup(shopId),
     ]);
+
+  const theme = resolveThemeMediaFields(themeRaw, mediaLookup);
 
   const subscribedPlanId = subscription?.plan.id ?? null;
 
@@ -137,13 +148,23 @@ export async function getStorefrontPreviewData(
     };
   }
 
+  const accentColor = themePrimaryColor(theme);
+
   return {
     shopName: shop.name,
     shopSlug: shop.slug,
     shopTagline: shop.tagline,
     heroHeadline: settings?.heroHeadline ?? null,
     heroSubtext: settings?.heroSubtext ?? null,
-    accentColor: settings?.accentColor ?? null,
+    accentColor,
+    theme: {
+      ...theme,
+      colors: {
+        ...theme.colors,
+        accentColor: accentColor ?? theme.colors.accentColor,
+        primary: accentColor ?? theme.colors.primary,
+      },
+    },
     aboutText: settings?.aboutText ?? null,
     contactEmail: settings?.contactEmail ?? null,
     contactPhone: settings?.contactPhone ?? null,
